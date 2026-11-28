@@ -73,7 +73,7 @@
 //   El STM32 guarda UNA orden pendiente por dispositivo y entrega una por trama.
 
 // Teclado BLE (CMD_KEYB): la matriz del ZX81 ya traducida por el ESP32 (KEYMAP_ZX81), en cuanto cambia y cada 100 ms como latido.
-//   req:  filas[8] (5 bits cada una, bit 0 = D0, 1 = pulsada; como CMD_DBG_KEYS), flags(1B: bit0 conectado, bit1 modo juego)   = 9 B
+//   req:  filas[8] (5 bits cada una, bit 0 = D0, 1 = pulsada; como CMD_DBG_KEYS), flags(1B: bit0 conectado, bit1 modo juego, bit2 distribucion US)   = 9 B
 //   resp: status(1B)
 //   El STM32 la suma (OR) a las demas fuentes del teclado virtual y la suelta si pasan 300 ms sin trama.
 

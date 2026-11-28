@@ -148,6 +148,12 @@ bool pad_set_all(uint8_t n, const uint8_t* codes) {
   return ok;
 }
 
+void pad_get_all(uint8_t* codes) {
+  codes_init();
+  memcpy(codes, s_dir_code, PAD_NDIRS);
+  memcpy(codes + PAD_NDIRS, s_pad_code, PAD_ALL_BUTTONS);
+}
+
 // ---- teclado ----
 
 void keyb_apply(const uint8_t* p) {

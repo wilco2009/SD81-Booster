@@ -38,7 +38,7 @@ Handshake idéntico al del 77 (`cmd_mouse`): `ToggleClock` de ACK, un `GetByteFr
 | 2 PAD COMO TECLAS | 0/1 | estado (activado por defecto) |
 | 3 BLE ORDEN | dispositivo (0 ratón, 1 teclado, 2 gamepad), orden, argumento | 0 aceptada / 0x80 no válida. Órdenes como las del 77 (1 pair, 2 connect, 3 forget, 4 on, 5 off) más 6/7 (modo del teclado) |
 | 4 BLE ESTADO | dispositivo | estado, segundos (mismos bits que el op 4 del 77) |
-| 5 BLE TEXTO | dispositivo | 16 caracteres ZX81 + estado = 0. Textos: CONECTADO, EMPAREJANDO 45S, **CLAVE 123456** (teclado esperando la clave), BUSCANDO, PARADO, SIN TECLADO / SIN MANDO, SIN MODULO WIFI |
+| 5 BLE TEXTO | dispositivo | 16 caracteres ZX81 + estado = 0. Textos: CONNECTED, PAIRING 45S, **PASSKEY 123456** (teclado esperando la clave), SEARCHING, DISABLED, NO KEYBOARD / NO GAMEPAD, NO WIFI MODULE |
 | 6 TECLADO MODO | 0 texto / 1 juego | estado (deja la orden 6/7 para el ESP32) |
 | otro | — | 0x80 |
 
@@ -102,10 +102,10 @@ tres dispositivos), `WIFI_HANDLER.cpp` (`CMD_KEYB`, `CMD_PAD`, `CMD_BLE` ampliad
 - **`CMD_KEYB`** (≥ 9 B) y **`CMD_PAD`** (≥ 10 B): trama corta = no se contesta (que reintente). Con flags bit0 = 0 se suelta todo.
   **Ojo, contrato**: `WIFI_PROTOCOL.h` dice que `CMD_PAD` son 12 B, pero sus campos suman **10 B** (2+1+4+2+1). El STM32 lee los campos en el orden
   documentado (flags = byte 9) y acepta 10 o más; lo que sobre se ignora. Avisado a S1 en las notas compartidas.
-- **`CMD_BLE`**: req de 2 B (ESP32 viejo: solo ratón; teclado y mando quedan «SIN TECLADO»/«SIN MANDO» y sus órdenes esperan) o de 9 B (tres
+- **`CMD_BLE`**: req de 2 B (ESP32 viejo: solo ratón; teclado y mando quedan «NO KEYBOARD»/«NO GAMEPAD» y sus órdenes esperan) o de 9 B (tres
   estados y la clave). Respuesta siempre de 4 B. Una orden pendiente por dispositivo; se entrega una por trama, por turno entre dispositivos.
   Órdenes 6/7 solo para el teclado. El 77 (ops 3-5) sigue sobre el ratón sin cambios (su op 5 usa ahora `ble_text()`, mismo texto).
-- **Clave**: el op 5 del 78 con el dispositivo 1 da `CLAVE 123456` mientras la clave del req sea ≠ 0, **antes** que CONECTADO: el ESP32 debe ponerla a 0 al
+- **Clave**: el op 5 del 78 con el dispositivo 1 da `PASSKEY 123456` mientras la clave del req sea ≠ 0, **antes** que CONNECTED: el ESP32 debe ponerla a 0 al
   acabar el emparejado.
 - **Gamepad como teclas** (activado por defecto): cruceta o stick izquierdo (|eje| ≥ 64) → arriba/abajo/izquierda/derecha de `LOAD *JOY` (se lee `joy_cfg`
   en cada trama, así que sigue a `LOAD *JOY` si cambia); cada botón → su código.
@@ -114,7 +114,7 @@ tres dispositivos), `WIFI_HANDLER.cpp` (`CMD_KEYB`, `CMD_PAD`, `CMD_BLE` ampliad
   **118** (CHR$ 118) también vale NEW LINE; **255 = el fuego de `LOAD *JOY`**. Otro código: el op contesta 0x80 y ese botón queda sin tecla.
   Por defecto A y B = 255, START = 19. `n = 0` vuelve a los de por defecto; los botones ≥ n no cambian.
 - **Comando 78**: ops 0-6 como en la tabla del plan. «Estado» de los ops 1, 2 y 6: bit0 = mando (1, 2) o teclado (6) conectado, bit7 = parámetro no válido.
-  Op 4 con dispositivo no válido: 0, 0; op 5: «SIN MODULO WIFI» y estado 0x80.
+  Op 4 con dispositivo no válido: 0, 0; op 5: «NO WIFI MODULE» y estado 0x80.
 - RAM: ~70 B estáticos (matrices por fuente, estado del mando, 16 códigos, estado BLE ×3).
 
 Probado: sintaxis con g++ en el PC (stubs de Arduino) y una prueba de comportamiento en el PC (OR de fuentes, plazos 300 ms / 1,5 s, cruceta y stick,
@@ -464,3 +464,18 @@ separado. Hoy las direcciones del mando siguen siempre a `LOAD *JOY`, y solo se 
   Ensamblado con pasmo: sin errores, bloque 0 idéntico al del commit 063167d, ROM 12 829 → 12 860 B (el `jr z,BtDevDo` del principio pasa a `jp`).
 - Ayuda de la SD (`SD Content/MAN`, fuera de git): `KEYB.txt` (comandos y combinaciones de teclas), `PAD.txt`, `MOUSE.txt` (no existía) y sus líneas
   en `HELP.txt`. Mayúsculas, inglés y 32 caracteres por línea, como las demás.
+
+## Leer el joystick y textos en inglés (28/11/2026, sin placa, sin commit)
+
+- **Op 9 del 78, JOY LEER**: MCU -> Z80 las 5 teclas de `LOAD *JOY` como caracteres ZX81 (ARRIBA, ABAJO, IZQUIERDA, DERECHA, FUEGO; 0 = ESPACIO,
+  nunca con bit 7) y un estado 0. El STM32 las guarda en `joy_codes[5]` (COMMS.cpp) al ponerlas con `send_joycfg`. Un STM32 viejo contesta 0x80.
+- **ROM**: `LOAD *JOY` las imprime y `LOAD *JOY TO J$` las guarda (`CmdJOYx`, detrás de `SD81RUNCMD`; la tabla apunta a él y la cadena sigue en
+  `CmdJOY`). 0x80 en el primer byte = REPORT-B. Ensamblado con pasmo: bloque 0 idéntico, ROM 12 949 B.
+- **Op 5 en inglés** (`ble_text`, MOUSE.cpp): CONNECTED, PAIRING 45S, PASSKEY 123456, SEARCHING, DISABLED, NO MOUSE / NO KEYBOARD / NO GAMEPAD,
+  NO WIFI MODULE (las palabras de BTCONFIG). El emulador (Eightyone2, `mcu/MOUSE.cpp`) sigue con los de antes.
+- **Persistencia** (28/11/2026, sin placa): `JOYCFG.cpp` del STM32 escribe `/SYS/JOYPAD.CFG` (`JOY=` 5 codigos y `PAD=` los 17 del op 7, en
+  hexadecimal) tras el comando 21 y los ops 1 y 7, y lo lee en el `setup()` detras del `send_joycfg` de fabrica. El ESP32 guarda el modo del teclado
+  en la NVS (`mode`, junto a `lay`) cada vez que cambia, tambien con Ctrl+Alt+Espacio, y lo pone al arrancar. El op 2 no se guarda.
+- **Op 10 del 78, PAD TECLAS LEER** (28/11/2026, sin placa): MCU -> Z80 n = 17, los 17 codigos del op 7 (`pad_get_all`) y un estado (bit0 mando
+  conectado). n delante porque los codigos 128 y 255 llevan el bit 7; un STM32 viejo contesta 0x80. Sin BASIC (decision del usuario): es para
+  programas como BTCONFIG.

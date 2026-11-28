@@ -70,8 +70,8 @@ bool     ble_order(uint8_t dev, uint8_t order, uint8_t arg);            // deja 
 // Entrega UNA orden pendiente (por turno entre los dispositivos) y la borra; *order = 0 si no hay. max_dev: el ultimo dispositivo que entiende
 // el ESP32 (0 con un ESP32 viejo, que solo conoce el raton: las ordenes del teclado y del gamepad se quedan esperando).
 void     ble_take_order(uint8_t max_dev, uint8_t* order, uint8_t* arg, uint8_t* dev);
-// El estado como texto (16 caracteres + 0, ASCII; sin rellenar): CONECTADO, EMPAREJANDO 45S, CLAVE 123456, BUSCANDO, PARADO, SIN RATON/TECLADO/MANDO,
-// SIN MODULO WIFI. Es el op 5 de los comandos 77 y 78.
+// El estado como texto (16 caracteres + 0, ASCII; sin rellenar): CONNECTED, PAIRING 45S, PASSKEY 123456, SEARCHING, DISABLED, NO MOUSE/KEYBOARD/GAMEPAD,
+// NO WIFI MODULE. Es el op 5 de los comandos 77 y 78.
 void     ble_text(uint8_t dev, char* txt17);
 
 void    mouse_ble_set_state(uint8_t state, uint8_t pair_left_s);     // = ble_set_state(BLE_DEV_MOUSE, ...)

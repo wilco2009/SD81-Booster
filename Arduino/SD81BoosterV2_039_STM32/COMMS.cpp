@@ -12,6 +12,7 @@
 //
 
 uint8_t joy_cfg[5][2] = {{4,3},{4,4},{3,4},{4,2},{7,0}};
+uint8_t joy_codes[5] = {35,34,33,36,0};   // los mismos 5 en caracteres ZX81 (7 6 5 8 ESPACIO), tal como llegan a send_joycfg: los lee el op 9 del comando 78
 
 void sendBit(uint8_t bit){
   digitalWrite(CFG_CLK,LOW);
@@ -166,6 +167,7 @@ bool send_joycfg(char* config){
     for (int i=0; i<5; i++){
       joy_cfg[i][0]=keyb_coords[config[i]][0];
       joy_cfg[i][1]=keyb_coords[config[i]][1];
+      joy_codes[i]=(uint8_t)config[i];
     }
     send_joycfg();
     return true;

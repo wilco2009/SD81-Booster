@@ -32,6 +32,7 @@
 #include "WIFI_HANDLER.h"
 #include "LATSTATS.h"
 #include "DEBUGGER.h"
+#include "JOYCFG.h"
 
 extern "C" uint32_t SystemCoreClock;
 
@@ -285,7 +286,8 @@ void setup() {
   
   send_config();  
   // UP=Q DOWN=A LEFT=P RIGHT=O FIRE=SPACE
-  send_joycfg("\x36\x26\x34\x35\x00");                
+  send_joycfg("\x36\x26\x34\x35\x00");
+  joycfg_load();                    // las teclas guardadas del joystick y del mando (/SYS/JOYPAD.CFG), si las hay
 
   configure_interrupts();
 //  playing_wav = false;

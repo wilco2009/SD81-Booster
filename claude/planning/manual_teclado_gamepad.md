@@ -34,17 +34,17 @@ Requisitos y límites:
 | `LOAD *PAD` / `LOAD *PAD TO A$` | Estado del mando |
 | `LOAD *PAD "cadena"` | Las teclas del mando (sección 5) |
 
-Textos de estado: `CONECTADO`, `EMPAREJANDO 45S` (segundos que quedan de la ventana), `CLAVE 123456` (el teclado espera esa clave), `BUSCANDO` (guardado y
-activado, pero no está cerca o está apagado), `PARADO`, `SIN TECLADO` / `SIN MANDO` (ninguno guardado), `SIN MODULO WIFI`.
+Textos de estado: `CONNECTED`, `PAIRING 45S` (segundos que quedan de la ventana), `PASSKEY 123456` (el teclado espera esa clave), `SEARCHING` (guardado y
+activado, pero no está cerca o está apagado), `DISABLED`, `NO KEYBOARD` / `NO GAMEPAD` (ninguno guardado), `NO WIFI MODULE`.
 
 ## 3. Emparejar
 
 1. `LOAD *KEYB THEN NEW` (o `LOAD *PAD THEN NEW`): se abre una ventana de 60 s.
 2. Pon el aparato en modo emparejado: en los Logitech, mantener pulsada 3 s la tecla de un canal Easy-Switch (la luz parpadea deprisa); en el Luna,
    su botón de emparejado.
-3. **Teclado con clave:** muchos teclados piden teclear un número de 6 cifras. `LOAD *KEYB` lo enseña como `CLAVE 123456` (y la consola web, `esp ble kbd`).
+3. **Teclado con clave:** muchos teclados piden teclear un número de 6 cifras. `LOAD *KEYB` lo enseña como `PASSKEY 123456` (y la consola web, `esp ble kbd`).
    Tecléalo **en el propio teclado** y pulsa Enter, **antes de 30 s**. La clave es la misma en todos los intentos de esa ventana.
-4. Cuando `LOAD *KEYB` dice `CONECTADO`, ya está. Queda guardado: al encender el ZX81, o cuando el teclado o el mando se despiertan (al pulsar una tecla o
+4. Cuando `LOAD *KEYB` dice `CONNECTED`, ya está. Queda guardado: al encender el ZX81, o cuando el teclado o el mando se despiertan (al pulsar una tecla o
    moverlo), vuelve a conectar solo en unos segundos.
 
 Solo se empareja un aparato que esté **en modo emparejado** (el que solo busca volver a otro PC no se acepta) y del tipo que toca: un teclado no entra
@@ -110,9 +110,9 @@ numeración según su documentación (View = SELECT, Menu = START), sin probar.
 
 ## 7. Problemas frecuentes
 
-- **No aparece al emparejar** (`EMPAREJANDO` hasta el final): el aparato no está en modo emparejado, o no es BLE (compruébalo con nRF Connect).
+- **No aparece al emparejar** (`PAIRING` hasta el final): el aparato no está en modo emparejado, o no es BLE (compruébalo con nRF Connect).
 - **El teclado pide clave y no se empareja:** hay que teclearla en el teclado, con Enter, en menos de 30 s. `esp ble kbd` dice el motivo del último fallo.
-- **Teclado o mando guardados que no vuelven:** pulsa una tecla o mueve el mando para despertarlo; si sigue en `BUSCANDO`, `THEN CLEAR` y emparejarlo otra vez.
+- **Teclado o mando guardados que no vuelven:** pulsa una tecla o mueve el mando para despertarlo; si sigue en `SEARCHING`, `THEN CLEAR` y emparejarlo otra vez.
 - **Letras perdidas o repetidas al escribir deprisa:** modo texto (`LOAD *KEYB TEXT`).
 - **Un juego no responde a dos teclas a la vez:** modo juego (Ctrl+Alt+Espacio).
 

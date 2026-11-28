@@ -59,7 +59,7 @@ Tramo a tramo, de pulsar a que el Z80 lo vea:
 - Parser del *Report Map* para el teclado: página 0x07, los dos formatos (array de 6 códigos tipo *boot*, y mapa de bits NKRO con rango de usos); respaldo al
   informe *boot* de teclado (0x2A22). Ignorar *consumer control* (multimedia).
 - **Emparejado con clave**: muchos teclados piden teclear un número de 6 cifras. Con `ESP_IO_CAP_NONE` (el del ratón) algunos aceptan *Just Works* y otros no;
-  hay que declarar `ESP_IO_CAP_OUT` (DisplayOnly) y **enseñar la clave** en el estado (`LOAD *KEYB` → «CLAVE 123456», 16 caracteres como el del ratón) y en `esp ble`.
+  hay que declarar `ESP_IO_CAP_OUT` (DisplayOnly) y **enseñar la clave** en el estado (`LOAD *KEYB` → «PASSKEY 123456», 16 caracteres como el del ratón) y en `esp ble`.
 - Traducción a la matriz del ZX81 aquí (hay memoria de sobra y es donde se interpreta el HID); al STM32 llega solo la matriz.
 
 **Traducción** (posición, no carácter: es un teclado de ZX81, en modo K la «P» da PRINT y así debe ser):

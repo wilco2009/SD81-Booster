@@ -25,6 +25,7 @@
 #include "LATSTATS.h"
 #include "MOUSE.h"
 #include "PAD.h"
+#include "JOYCFG.h"
 
 #define GET_NEXT_CHAR 13
 
@@ -1440,6 +1441,7 @@ uint8_t error_code;
 
   if (param_len!=5) error_code = 14;
   else if (!send_joycfg(params)) error_code = 14;
+  else joycfg_save();                         // que siga despues de apagar (/SYS/JOYPAD.CFG)
   SendByteToZ80(error_code);  // ... and Status
   ToggleClock();              // Final clock toggle
   reset_commands();
@@ -2689,7 +2691,7 @@ void cmd_spare(){
 //   op 3  BLE ORDEN  Z80 -> MCU:  orden, argumento     MCU -> Z80:  0 = aceptada, 0x80 = orden no valida
 //        orden: 1 pair (argumento = segundos de la ventana, 0 = 60), 2 connect, 3 forget, 4 on, 5 off. La recoge el ESP32 en ~0,5 s.
 //   op 4  BLE ESTADO  MCU -> Z80:  estado, segundos     estado: bit0 conectado, bit1 emparejando, bit2 activado, bit3 hay raton guardado, bit7 el ESP32 ya contesto
-//   op 5  BLE TEXTO   MCU -> Z80:  16 caracteres ZX81 (CONECTADO, EMPAREJANDO 45S, BUSCANDO, PARADO, SIN RATON, SIN MODULO WIFI) y un estado = 0
+//   op 5  BLE TEXTO   MCU -> Z80:  16 caracteres ZX81 (CONNECTED, PAIRING 45S, SEARCHING, DISABLED, NO MOUSE, NO WIFI MODULE) y un estado = 0
 //   Cualquier otro op: estado = 0x80.
 // Handshake como NET_READ/NET_WRITE: un ToggleClock por byte recibido (o el SendByteToZ80 que lo confirma) y el toggle final.
 static int8_t sat8(int16_t v) { return v < -128 ? -128 : (v > 127 ? 127 : (int8_t)v); }
@@ -2763,15 +2765,24 @@ void cmd_mouse(){
 //        y para el teclado 6 modo texto, 7 modo juego. La recoge el ESP32 en su siguiente CMD_BLE (una pendiente por dispositivo).
 //   op 4  BLE ESTADO   Z80 -> MCU:  dispositivo     MCU -> Z80:  estado, segundos     (los bits del op 4 del 77; 0, 0 si el dispositivo no vale)
 //   op 5  BLE TEXTO    Z80 -> MCU:  dispositivo     MCU -> Z80:  16 caracteres ZX81 y un estado (0; 0x80 si el dispositivo no vale)
-//        CONECTADO, EMPAREJANDO 45S, CLAVE 123456 (el teclado espera que se teclee esa clave), BUSCANDO, PARADO, SIN RATON / SIN TECLADO /
-//        SIN MANDO, SIN MODULO WIFI
+//        CONNECTED, PAIRING 45S, PASSKEY 123456 (el teclado espera que se teclee esa clave), SEARCHING, DISABLED, NO MOUSE / NO KEYBOARD /
+//        NO GAMEPAD, NO WIFI MODULE
 //   op 6  TECLADO MODO   Z80 -> MCU:  0 texto / 1 juego     MCU -> Z80:  estado     (deja la orden 6/7 del teclado para el ESP32)
+//        255 = solo consultar (no manda nada): MCU -> Z80 los flags de la ultima trama del teclado: bit0 conectado, bit1 modo juego,
+//        bit2 distribucion US (un ESP32 viejo no manda el bit2); 0 si no hay teclado. Un STM32 viejo contesta bit7 = no valido.
 //   op 7  PAD TECLAS con direcciones (LOAD *PAD "cadena")   Z80 -> MCU:  n (0-17), n codigos     MCU -> Z80:  estado
 //        en el orden ARRIBA, ABAJO, IZQUIERDA, DERECHA, A, B, X, Y, LB, RB, LT, RT, SELECT, START, L3, R3, HOME; los que pasan de n no cambian;
 //        n = 0 vuelve a los de por defecto (direcciones y botones). Codigos del op 1; 255 en una direccion = esa direccion de LOAD *JOY.
 //        Por defecto las direcciones son 255, asi que sin configurar el mando va como LOAD *JOY.
 //   op 8  TECLADO DISTRIBUCION   Z80 -> MCU:  0 espanola / 1 US     MCU -> Z80:  estado     (deja la orden 8/9 del teclado para el ESP32,
-//        que la guarda en su NVS)
+//        que la guarda en su NVS). 255 = solo consultar, igual que en el op 6.
+//   op 9  JOY LEER   MCU -> Z80:  5 caracteres ZX81 y un estado (0)     las teclas del joystick DB9 (LOAD *JOY / comando 21) en su orden:
+//        ARRIBA, ABAJO, IZQUIERDA, DERECHA, FUEGO; 0 = ESPACIO, nunca con el bit 7. Un STM32 viejo contesta 0x80 (y el toggle final): el bit 7
+//        del primer byte dice que no lo sabe leer. Lo usan LOAD *JOY y LOAD *JOY TO A$ de la ROM.
+//   op 10 PAD TECLAS LEER   MCU -> Z80:  n (17), los n codigos del op 7 y un estado (bit0 = mando conectado)
+//        en el orden del op 7 (ARRIBA, ABAJO, IZQUIERDA, DERECHA, A, B, X, Y, LB, RB, LT, RT, SELECT, START, L3, R3, HOME) y con sus codigos
+//        (0 ninguna, 128 ESPACIO, 255 como LOAD *JOY...). El primer byte es n y no un codigo porque los codigos pueden llevar el bit 7:
+//        un STM32 viejo contesta 0x80 (y el toggle final).
 //   Cualquier otro op: 0x80.
 //   "estado" de los ops 1, 2, 6, 7 y 8: bit0 = el mando (1, 2, 7) o el teclado (6, 8) esta conectado; bit7 = algun parametro no valido.
 void cmd_btdev(){
@@ -2803,6 +2814,7 @@ void cmd_btdev(){
     bool ok = n <= PAD_NBUTTONS;
     if (n == 0) pad_keys_defaults();
     else if (!pad_set_keys(n > PAD_NBUTTONS ? PAD_NBUTTONS : n, codes)) ok = false;
+    joycfg_save();                          // que siga despues de apagar (/SYS/JOYPAD.CFG)
     SendByteToZ80((pad_connected() ? 1 : 0) | (ok ? 0 : 0x80));   // confirma el ultimo byte + estado
   } else if (op == 2) {
     ToggleClock();                          // confirma 'op'
@@ -2833,11 +2845,13 @@ void cmd_btdev(){
   } else if (op == 6) {                     // modo del teclado: la orden 6/7 para el ESP32
     ToggleClock();                          // confirma 'op'
     uint8_t mode = GetByteFromZ80_IT();
+    if (mode == 255) { SendByteToZ80(keyb_flags() & 0x07); reset_commands(); ToggleClock(); return; }   // solo consultar
     bool ok = mode <= 1 && ble_order(BLE_DEV_KEYB, mode ? BLE_ORD_KB_GAME : BLE_ORD_KB_TEXT, 0);
     SendByteToZ80((keyb_connected() ? 1 : 0) | (ok ? 0 : 0x80));
   } else if (op == 8) {                     // distribucion del teclado: la orden 8/9 para el ESP32
     ToggleClock();                          // confirma 'op'
     uint8_t lay = GetByteFromZ80_IT();
+    if (lay == 255) { SendByteToZ80(keyb_flags() & 0x07); reset_commands(); ToggleClock(); return; }   // solo consultar
     bool ok = lay <= 1 && ble_order(BLE_DEV_KEYB, lay ? BLE_ORD_KB_US : BLE_ORD_KB_ES, 0);
     SendByteToZ80((keyb_connected() ? 1 : 0) | (ok ? 0 : 0x80));
   } else if (op == 7) {                     // teclas del mando, direcciones incluidas
@@ -2851,7 +2865,17 @@ void cmd_btdev(){
     }
     bool ok = n <= sizeof codes;
     if (!pad_set_all(n > sizeof codes ? sizeof codes : n, codes)) ok = false;
+    joycfg_save();                          // que siga despues de apagar (/SYS/JOYPAD.CFG)
     SendByteToZ80((pad_connected() ? 1 : 0) | (ok ? 0 : 0x80));   // confirma el ultimo byte + estado
+  } else if (op == 10) {                    // teclas del mando, en el orden del op 7
+    uint8_t codes[PAD_NDIRS + PAD_ALL_BUTTONS];
+    pad_get_all(codes);
+    SendByteToZ80(sizeof codes);            // confirma 'op': n = 17
+    for (uint8_t i = 0; i < sizeof codes; i++) SendByteToZ80(codes[i]);
+    SendByteToZ80(pad_connected() ? 1 : 0); // estado
+  } else if (op == 9) {                     // teclas del joystick DB9 (las de LOAD *JOY)
+    for (uint8_t i = 0; i < 5; i++) SendByteToZ80(joy_codes[i] & 0x7F);   // el primero confirma 'op'
+    SendByteToZ80(0);                       // estado
   } else {
     SendByteToZ80(0x80);
   }

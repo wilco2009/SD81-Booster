@@ -1902,7 +1902,7 @@ CmdSUMMER:	ld	bc,CMD_dst_on*256 + CMD_dst_off
 ; LOAD *MOUSE THEN CLEAR   desemparejar (olvidar el guardado y sus claves)
 ; LOAD *MOUSE THEN STOP    desconectar (y no volver a conectar hasta THEN RUN)
 ; LOAD *MOUSE STOP         lo mismo
-; LOAD *MOUSE [TO A$]      el estado como texto de 16 caracteres (op 5): CONECTADO, EMPAREJANDO 45S, BUSCANDO, PARADO, SIN RATON, SIN MODULO WIFI
+; LOAD *MOUSE [TO A$]      el estado como texto de 16 caracteres (op 5): CONNECTED, PAIRING 45S, SEARCHING, DISABLED, NO MOUSE, NO WIFI MODULE
 ; Es el comando 77 del MCU, op 3 (orden, argumento): el MCU deja la orden pendiente y el ESP32 la recoge en ~0,5 s. No espera al resultado:
 ; el estado se lee con el op 4 desde codigo maquina (EXAMPLES/MOUSE/mouse.inc). Orden: 1 emparejar, 2 conectar, 3 olvidar, 5 parar.
 CmdMOUSE:	ld	b,5		; desconectar
@@ -2298,8 +2298,8 @@ SprParseArgs:	call	CLASS_6		; Read sprite number
 ;                         STM32 guarda UNA orden por dispositivo, asi que mandar 4 y 2 seguidas perderia la primera)
 ; LOAD *KEYB THEN CLEAR   olvidar el guardado y su vinculo
 ; LOAD *KEYB THEN STOP    parar (y no volver a conectar hasta THEN RUN); LOAD *KEYB STOP, lo mismo
-; LOAD *KEYB [TO A$]      el estado como texto de 16 caracteres (op 5): CONECTADO, EMPAREJANDO 45S, CLAVE 123456, BUSCANDO, PARADO,
-;                         SIN TECLADO / SIN MANDO, SIN MODULO WIFI
+; LOAD *KEYB [TO A$]      el estado como texto de 16 caracteres (op 5): CONNECTED, PAIRING 45S, PASSKEY 123456, SEARCHING, DISABLED,
+;                         NO KEYBOARD / NO GAMEPAD, NO WIFI MODULE
 ; LOAD *KEYB TEXT / GAME  modo del teclado (op 6): texto (cola, una tecla cada vez) o juego (la matriz tal cual). Solo *KEYB.
 ; LOAD *KEYB ES / US      distribucion de los signos del teclado (op 8): espanola o inglesa (US). La guarda el ESP32. Solo *KEYB.
 ; LOAD *PAD ...           lo mismo para el mando (dispositivo 2), sin TEXT/GAME.
@@ -2498,6 +2498,53 @@ PadCode3:	cp	19		; "<" = NEW LINE
 		ccf
 		ret
 
+; LOAD *JOY [TO <string-var>]: las 5 teclas del joystick DB9 (op 9 del 78) en el orden de LOAD *JOY: ARRIBA, ABAJO, IZQUIERDA,
+; DERECHA, FUEGO. Sin TO se imprimen; con TO se guardan, y LOAD *JOY A$ las vuelve a poner. LOAD *JOY "cadena" sigue en CmdJOY.
+; Va aqui (detras de SD81RUNCMD) y la tabla apunta a CmdJOYx: CmdJOY queda donde estaba, en el bloque 0.
+; Un STM32 sin el op 9 contesta 0x80 (bit 7: las teclas nunca lo llevan) y el toggle final: REPORT-B.
+CmdJOYx:	cp	.TO
+		jr	z,JoyRead
+		cp	.nl
+		jp	nz,CmdJOY	; una cadena: ponerlas, como antes
+JoyRead:	set	6,(iy+iyFLAGX)	; marca "imprimir, no guardar"
+		cp	.TO
+		jr	nz,JoyShow
+		rst	NEXT_CHAR	; saltar TO
+		call	CLASS_1		; detalles de la variable; borra FLAGX
+		call	MustBeString	; error si es numerica
+		rst	GET_CHAR
+JoyShow:	call	MustBeEOL	; fin de sintaxis
+		ld	bc,5
+		rst	BC_SPACES	; sitio para 5 caracteres (DE = inicio)
+		in	a,(ClkPort)
+		ld	c,a
+		ld	a,CMD_btdev
+		call	OutWaitDiff	; comando 78
+		ld	a,9
+		call	OutWaitEq	; op 9 (el MCU contesta ya con la primera tecla): reloj == C, como en BattRead
+		ld	b,5
+		push	de
+JoyRd:		in	a,(DataPort)
+		ld	(de),a
+		inc	de
+		bit	7,a
+		jr	nz,JoyOld	; STM32 viejo
+		call	WaitClkDiff
+		xor	c
+		ld	c,a		; bit 7 de C == reloj otra vez
+		djnz	JoyRd
+		call	ReportStatus	; estado (0) y el toggle final
+		pop	de
+		bit	6,(iy+iyFLAGX)	; imprimir o guardar?
+		ld	b,5
+		jp	nz,BattPrintNext
+		ld	c,b		; BC = 5
+		ld	b,0
+		jp	BattStore
+JoyOld:		pop	de
+		call	WaitClkDiff	; el toggle final
+		jp	REPORT_B
+
 CmdList:
 		db	.M,.A,.P + $80
 		dw	CmdPAGE
@@ -2586,7 +2633,7 @@ CmdList:
 		dw	CmdICHR
 
 		db	.J,.O,.Y + $80
-		dw	CmdJOY
+		dw	CmdJOYx		; LOAD *JOY [TO A$] lee; LOAD *JOY "cadena" -> CmdJOY
 
 		db	.B,.A,.T + $80
 		dw	CmdBAT

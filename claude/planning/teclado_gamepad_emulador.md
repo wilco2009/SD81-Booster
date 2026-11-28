@@ -5,7 +5,7 @@ del ZX81 (teclado virtual de la FPGA) y el Z80 lo controla todo con el **comando
 
 Recomendación:
 - **Teclado:** el del PC ya es el teclado del ZX81, así que no hace falta emular el teclado BLE. Basta con contestar al comando 78 como si no lo hubiera:
-  estado 0x80 y «SIN TECLADO» (ver op 5). Opcional: hacer de teclado «conectado».
+  estado 0x80 y «NO KEYBOARD» (ver op 5). Opcional: hacer de teclado «conectado».
 - **Mando:** usar un mando del PC (XInput o DirectInput) como mando BLE, siempre «conectado», y emular dos cosas: la lectura directa (op 0) y el
   **mando como teclas** (ops 1, 2 y 7, y `LOAD *PAD "cadena"`), que es lo que usan los juegos de siempre.
 
@@ -40,11 +40,11 @@ El handshake es idéntico al del comando 77 (`cmd_mouse`), que el emulador ya ti
   el error B). En los ops 1 y 7 **se leen todos los bytes aunque sobren**, para no perder el paso del handshake.
 - **Estado BLE (op 4):** bit0 conectado, bit1 emparejando (ventana abierta), bit2 activado, bit3 hay uno guardado, bit7 el ESP32 ya ha contado su estado
   (si es 0, no hay módulo WiFi).
-- **Texto (op 5)**, por orden de prioridad: `SIN MODULO WIFI` (bit7 a 0 o dispositivo no válido), `CLAVE 123456` (solo el teclado, mientras espera la
-  clave de emparejado), `CONECTADO`, `EMPAREJANDO 45S`, `BUSCANDO` (activado y guardado), `PARADO` (guardado), y si no `SIN RATON` / `SIN TECLADO` /
-  `SIN MANDO`.
-- Para el emulador basta: mando = estado 0x8D (conocido, guardado, activado y conectado) y texto `CONECTADO` si hay un mando del PC; si no,
-  `SIN MANDO`; teclado = 0x80 y `SIN TECLADO`.
+- **Texto (op 5)**, por orden de prioridad: `NO WIFI MODULE` (bit7 a 0 o dispositivo no válido), `PASSKEY 123456` (solo el teclado, mientras espera la
+  clave de emparejado), `CONNECTED`, `PAIRING 45S`, `SEARCHING` (activado y guardado), `DISABLED` (guardado), y si no `NO MOUSE` / `NO KEYBOARD` /
+  `NO GAMEPAD`.
+- Para el emulador basta: mando = estado 0x8D (conocido, guardado, activado y conectado) y texto `CONNECTED` si hay un mando del PC; si no,
+  `NO GAMEPAD`; teclado = 0x80 y `NO KEYBOARD`.
 
 ## 2. Estado del mando (op 0)
 
@@ -91,8 +91,16 @@ por el teclado virtual de la FPGA, como otra fuente más: la web, el teclado BLE
 
 ## 5. Para probar en el emulador
 
-- `LOAD *PAD` → `CONECTADO` (con mando del PC) o `SIN MANDO`; `LOAD *PAD TO A$`; `LOAD *KEYB` → `SIN TECLADO`; `LOAD *KEYB THEN NEW` → sin error.
+- `LOAD *PAD` → `CONNECTED` (con mando del PC) o `NO GAMEPAD`; `LOAD *PAD TO A$`; `LOAD *KEYB` → `NO KEYBOARD`; `LOAD *KEYB THEN NEW` → sin error.
 - Con `LOAD *JOY "OPQA "` y sin `LOAD *PAD "..."`: la cruceta y el stick izquierdo mueven con O/P/Q/A y A o B del mando = ESPACIO; START = NEW LINE.
 - `LOAD *PAD "QAOPMM--<"`: ahora la cruceta da Q/A/O/P aunque `LOAD *JOY` tenga otras, A y B = M, LB = NEW LINE. `LOAD *PAD ""` vuelve a lo anterior.
 - `LOAD *PAD "ABCDEFGHIJKLMNOPQR"` (18) → error B; `LOAD *PAD "Q?"` → error B.
 - Ejemplo pendiente (no hecho todavía): `EXAMPLES/PADTEST`, que leerá el op 0 en un bucle y enseñará botones y ejes.
+
+## Ops 9 y 10 del comando 78 (28/11/2026)
+
+- **Op 9, JOY LEER**: 5 caracteres ZX81 de `LOAD *JOY` (ARRIBA, ABAJO, IZQUIERDA, DERECHA, FUEGO; 0 = ESPACIO) y un estado 0. La ROM lo usa en
+  `LOAD *JOY` y `LOAD *JOY TO A$`.
+- **Op 10, PAD TECLAS LEER**: n = 17, los 17 codigos del op 7 y un estado (bit0 mando conectado). Solo para programas (BTCONFIG).
+- Textos del op 5 en ingles: CONNECTED, PAIRING 45S, PASSKEY 123456, SEARCHING, DISABLED, NO MOUSE / NO KEYBOARD / NO GAMEPAD, NO WIFI MODULE.
+- Las teclas del joystick y del mando se guardan en `/SYS/JOYPAD.CFG` (`JOY=` y `PAD=` en hexadecimal); el emulador puede guardarlas igual.

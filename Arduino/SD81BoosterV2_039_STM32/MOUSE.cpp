@@ -121,14 +121,14 @@ void ble_take_order(uint8_t max_dev, uint8_t* order, uint8_t* arg, uint8_t* dev)
 }
 
 void ble_text(uint8_t dev, char* txt) {
-  static const char* const none[BLE_NDEV] = { "SIN RATON", "SIN TECLADO", "SIN MANDO" };
+  static const char* const none[BLE_NDEV] = { "NO MOUSE", "NO KEYBOARD", "NO GAMEPAD" };
   const uint8_t st = ble_state(dev);
-  if (dev >= BLE_NDEV || !(st & BLE_ST_KNOWN)) snprintf(txt, 17, "SIN MODULO WIFI");
-  else if (dev == BLE_DEV_KEYB && s_ble_key)  snprintf(txt, 17, "CLAVE %06lu", (unsigned long)(s_ble_key % 1000000UL));
-  else if (st & BLE_ST_CONNECTED)             snprintf(txt, 17, "CONECTADO");
-  else if (st & BLE_ST_PAIRING)               snprintf(txt, 17, "EMPAREJANDO %uS", (unsigned)ble_pair_left(dev));
-  else if ((st & BLE_ST_ENABLED) && (st & BLE_ST_SAVED)) snprintf(txt, 17, "BUSCANDO");
-  else if (st & BLE_ST_SAVED)                 snprintf(txt, 17, "PARADO");
+  if (dev >= BLE_NDEV || !(st & BLE_ST_KNOWN)) snprintf(txt, 17, "NO WIFI MODULE");
+  else if (dev == BLE_DEV_KEYB && s_ble_key)  snprintf(txt, 17, "PASSKEY %06lu", (unsigned long)(s_ble_key % 1000000UL));
+  else if (st & BLE_ST_CONNECTED)             snprintf(txt, 17, "CONNECTED");
+  else if (st & BLE_ST_PAIRING)               snprintf(txt, 17, "PAIRING %uS", (unsigned)ble_pair_left(dev));
+  else if ((st & BLE_ST_ENABLED) && (st & BLE_ST_SAVED)) snprintf(txt, 17, "SEARCHING");
+  else if (st & BLE_ST_SAVED)                 snprintf(txt, 17, "DISABLED");
   else                                        snprintf(txt, 17, "%s", none[dev]);
 }
 

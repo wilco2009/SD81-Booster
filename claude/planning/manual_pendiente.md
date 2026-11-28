@@ -53,9 +53,9 @@ versión (todavía sin publicar)»: **quitarla al publicar la FPGA**. El `PONG` 
 - **Ratón Bluetooth** (`LOAD *MOUSE`, puerto índice 20, comando 77): texto ya redactado en la sección «Ratón Bluetooth: texto listo para el manual» (más abajo); falta pasarlo al `.docx` ES y EN (9.10, fila 77 en 15.5 y Apéndice N).
 - **Teclado y mando Bluetooth: borrador completo del manual en `claude/planning/manual_teclado_gamepad.md`** (27/11/2026): qué aparatos valen, comandos `LOAD *KEYB` / `LOAD *PAD`, emparejado con clave, modos texto/juego y traducción del teclado, teclas del mando y `LOAD *PAD "cadena"`, órdenes `esp ble` de la consola web y problemas frecuentes. Las dos entradas siguientes son el resumen de la ROM.
 - **Teclado y mando Bluetooth** (`LOAD *KEYB`, `LOAD *PAD`, comando 78; ROM 27/11/2026, sin probar en la placa): igual que `LOAD *MOUSE`, junto a él en 9.10 y en la tabla
-  de comandos. `THEN NEW` empareja (60 s; si el teclado pide clave, `LOAD *KEYB` la enseña como `CLAVE 123456` y se escribe en el propio teclado seguida de Intro),
+  de comandos. `THEN NEW` empareja (60 s; si el teclado pide clave, `LOAD *KEYB` la enseña como `PASSKEY 123456` y se escribe en el propio teclado seguida de Intro),
   `THEN RUN` conecta con el guardado (y lo activa), `THEN CLEAR` lo olvida, `THEN STOP` o `STOP` lo para. Sin nada, el estado en pantalla; `TO A$`, en la variable
-  (16 caracteres: CONECTADO, EMPAREJANDO 45S, CLAVE 123456, BUSCANDO, PARADO, SIN TECLADO / SIN MANDO, SIN MODULO WIFI). Solo el teclado: `LOAD *KEYB TEXT`
+  (16 caracteres: CONNECTED, PAIRING 45S, PASSKEY 123456, SEARCHING, DISABLED, NO KEYBOARD / NO GAMEPAD, NO WIFI MODULE). Solo el teclado: `LOAD *KEYB TEXT`
   (modo texto, por defecto: cola de teclas, una cada vez, para escribir BASIC) y `LOAD *KEYB GAME` (modo juego: varias teclas a la vez); también se alterna
   con Ctrl+Alt+Espacio. Teclado y mando vienen **parados** de fábrica: hay que emparejarlos una vez. Necesita el módulo WiFi. Falta además: la fila 78 en 15.5,
   la tabla de teclas del PC → ZX81 (`KEYMAP_ZX81.cpp`) y el mando con `LOAD *JOY` (botones por defecto), cuando se haya probado en la placa.
@@ -72,6 +72,16 @@ versión (todavía sin publicar)»: **quitarla al publicar la FPGA**. El `PONG` 
   como `LOAD *JOY`, START = NEW LINE, el resto nada (sin configurar, el mando se porta como hasta ahora). Las direcciones valen para la cruceta y el stick
   izquierdo. Más de 17 caracteres o uno no válido: error B. Ejemplo: `LOAD *PAD "QAOPMM--<"` (arriba Q, abajo A, izquierda O, derecha P, A y B = M,
   X e Y nada, LB = NEW LINE). Conviene una tabla con los nombres de los botones del mando (Amazon Luna) y una figura.
+- **Leer las teclas del joystick: `LOAD *JOY` / `LOAD *JOY TO J$`** (op 9 del comando 78; STM32 y ROM 28/11/2026, sin probar en la placa): sin cadena,
+  `LOAD *JOY` muestra las 5 teclas del joystick DB9 y `LOAD *JOY TO J$` las guarda en la variable, en el mismo orden en que se ponen (ARRIBA, ABAJO,
+  IZQUIERDA, DERECHA, FUEGO; el ESPACIO sale como espacio), así que `LOAD *JOY J$` las vuelve a dejar igual. Al encender son `QAOP ` (con el fuego en el
+  ESPACIO). Va junto a `LOAD *JOY "cadena"` en la tabla de comandos. Con un STM32 anterior, error B.
+- **La configuración de los mandos se guarda al apagar** (28/11/2026, sin probar en la placa): las teclas del joystick (`LOAD *JOY "cadena"`) y las del
+  mando (`LOAD *PAD "cadena"`, y BTCONFIG) quedan en `/SYS/JOYPAD.CFG` (lo crea el primer cambio; si se borra, vuelven las de fábrica), y el modo
+  TEXT/GAME del teclado en el módulo WiFi, como ya hacía la distribución ES/US. Los emparejamientos ya se guardaban. No se guarda que el mando pulse teclas
+  (op 2): al encender siempre las pulsa.
+- **Textos de estado en inglés** (28/11/2026): `LOAD *MOUSE`, `LOAD *KEYB` y `LOAD *PAD` dicen ahora CONNECTED, PAIRING 45S, PASSKEY 123456, SEARCHING,
+  DISABLED, NO MOUSE / NO KEYBOARD / NO GAMEPAD y NO WIFI MODULE. Revisar los textos y ejemplos del manual que los citen en español.
 - Sin probar en la placa (y el manual lo describe como si funcionara): el MQTT avanzado (TLS, usuario y contraseña, QoS 1, retenidos, testamento), el comando 76 y los BMP,
   la paleta de 16, el modo 160x200 y el scroll vertical. Revisar el texto si la prueba da otra cosa.
 - Capturas de pantalla de los modos de 160 píxeles (no hay ninguna) y, si se quiere, `DOC/img/scrabble_start.png` (la pantalla de inicio del Scrabble).
@@ -82,7 +92,7 @@ versión (todavía sin publicar)»: **quitarla al publicar la FPGA**. El `PONG` 
 
 - **Sprites y scroll de los modos 160 (lo que queda tras el 7/11/2026):** los snapshots no guardan `POKE 2072-2075` (cuando se haga, nombrarlo en el apartado de snapshots); el emulador (`claude/planning/sprites_scroll160_emulador.md`).
 
-- **SCUMM con ratón Bluetooth (10/11/2026, rama `claude/scumm-raton-232f38`, sin probar en la placa):** si el ratón está conectado (`LOAD *MOUSE` dice CONECTADO; necesita FPGA `sim_int 0.21` y ESP32 con `CMD_BLE`), Maniac Mansion y Zak McKracken lo usan: mueve el cursor, **botón izquierdo = clic** (verbos, frase, inventario, escena) y **botón derecho en la escena = cancela la frase y camina**. El teclado (Q/A/O/P, espacio, dígitos, 9 = ESC) sigue funcionando a la vez. Sin ratón no cambia nada. Sin resaltado al pasar el cursor.
+- **SCUMM con ratón Bluetooth (10/11/2026, rama `claude/scumm-raton-232f38`, sin probar en la placa):** si el ratón está conectado (`LOAD *MOUSE` dice CONNECTED; necesita FPGA `sim_int 0.21` y ESP32 con `CMD_BLE`), Maniac Mansion y Zak McKracken lo usan: mueve el cursor, **botón izquierdo = clic** (verbos, frase, inventario, escena) y **botón derecho en la escena = cancela la frase y camina**. El teclado (Q/A/O/P, espacio, dígitos, 9 = ESC) sigue funcionando a la vez. Sin ratón no cambia nada. Sin resaltado al pasar el cursor.
 
 - **SOLITARIO (14/11/2026, `EXAMPLES/SOLITARIO`, fases 0-5 hechas, sin probar en el emulador/placa):** Klondike con
   ratón en HiRes 8x1 color (`POKE 2045,171` + Chroma modo 0), robo de 1 o de 3, arrastre con sprites, doble clic/clic
@@ -111,7 +121,7 @@ Se empareja **una sola vez**: el interface lo memoriza y se reconecta solo cada 
 
 1. Pon el ratón en modo de emparejado (suele ser un botón en la parte de abajo; el LED parpadea).
 2. Escribe `LOAD *MOUSE THEN NEW`. Se abre una ventana de emparejado de 60 segundos.
-3. Espera un par de segundos y comprueba con `LOAD *MOUSE`: debe decir `EMPAREJANDO ...S` y, al encontrar el ratón, `CONECTADO`.
+3. Espera un par de segundos y comprueba con `LOAD *MOUSE`: debe decir `PAIRING ...S` y, al encontrar el ratón, `CONNECTED`.
 
 Solo mientras la ventana está abierta se acepta un ratón nuevo: un móvil, un teclado o el ratón del vecino no se emparejan solos. Si hay varios dispositivos cerca en modo emparejado,
 gana el que se anuncia como ratón.
@@ -134,25 +144,25 @@ Si no tienes el módulo WiFi o está apagado, las órdenes se aceptan pero no ha
 
 | Texto | Significa |
 |---|---|
-| `CONECTADO` | El ratón está conectado y se mueve el cursor |
-| `EMPAREJANDO 45S` | La ventana de emparejado está abierta (los segundos que quedan) |
-| `BUSCANDO` | Hay un ratón guardado y se está buscando: enciéndelo, o acércalo |
-| `PARADO` | Hay un ratón guardado pero el módulo está parado (`THEN STOP`); `THEN RUN` lo reactiva |
-| `SIN RATON` | No hay ningún ratón guardado: empareja uno con `THEN NEW` |
-| `SIN MODULO WIFI` | El módulo WiFi no ha contestado (apagado o no instalado) |
+| `CONNECTED` | El ratón está conectado y se mueve el cursor |
+| `PAIRING 45S` | La ventana de emparejado está abierta (los segundos que quedan) |
+| `SEARCHING` | Hay un ratón guardado y se está buscando: enciéndelo, o acércalo |
+| `DISABLED` | Hay un ratón guardado pero el módulo está parado (`THEN STOP`); `THEN RUN` lo reactiva |
+| `NO MOUSE` | No hay ningún ratón guardado: empareja uno con `THEN NEW` |
+| `NO WIFI MODULE` | El módulo WiFi no ha contestado (apagado o no instalado) |
 
 Ejemplo, esperar a que el ratón esté listo antes de seguir:
 
 ```
 10 LOAD *MOUSE TO A$
-20 IF A$(TO 9)<>"CONECTADO" THEN GOTO 10
+20 IF A$(TO 9)<>"CONNECTED" THEN GOTO 10
 30 PRINT "RATON LISTO"
 ```
 
 (`A$` tiene siempre 16 caracteres; por eso se compara solo `A$(TO 9)`.)
 
 **Si no se conecta:** comprueba que el ratón está en modo de emparejado y tiene pila; repite `THEN NEW`; si lo guardado no responde, `THEN CLEAR` y vuelve a emparejar.
-Tras apagar y encender el ratón, o si se sale de alcance, se reconecta solo en unos segundos (`BUSCANDO` mientras tanto).
+Tras apagar y encender el ratón, o si se sale de alcance, se reconecta solo en unos segundos (`SEARCHING` mientras tanto).
 
 **Los programas que lo usan**
 
@@ -212,7 +222,7 @@ Rutina de ejemplo: `EXAMPLES/MOUSE/mouseport.inc` (`mp_read`).
 El handshake es el de `NET_READ`/`NET_WRITE` (un cambio de reloj por byte). El STM32 **no puede iniciar** tramas con el ESP32: deja la orden pendiente y el ESP32 la recoge en unos 0,5 s, así que el estado (op 4) tarda un momento en reflejarla.
 Los caracteres del op 5 están en código ZX81 (espacio = 0, dígitos 28 a 37, letras 38 a 63), listos para imprimir. Código de ejemplo y ejemplos en `EXAMPLES/MOUSE` (`mouse.inc`, `mouseble.asm`, `mousetest.asm`).
 
-| ℹ | *Las órdenes y el estado (ops 3 a 5) necesitan el módulo WiFi con el firmware que lleva el ratón; sin él, el op 4 devuelve el bit 7 a 0 y el op 5 responde «SIN MODULO WIFI».* |
+| ℹ | *Las órdenes y el estado (ops 3 a 5) necesitan el módulo WiFi con el firmware que lleva el ratón; sin él, el op 4 devuelve el bit 7 a 0 y el op 5 responde «NO WIFI MODULE».* |
 |---|---|
 
 ### Comprobar al empaquetar la release que lleva el ratón

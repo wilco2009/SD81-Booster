@@ -726,7 +726,7 @@ static void handle_ble(const uint8_t* payload, uint16_t len) {
     max_dev = BLE_DEV_PAD;
   } else {
     ble_set_state(BLE_DEV_MOUSE, payload[0], payload[1]);
-    ble_set_state(BLE_DEV_KEYB, 0, 0);        // un ESP32 viejo no sabe de teclados ni de mandos: "SIN TECLADO" / "SIN MANDO"
+    ble_set_state(BLE_DEV_KEYB, 0, 0);        // un ESP32 viejo no sabe de teclados ni de mandos: "NO KEYBOARD" / "NO GAMEPAD"
     ble_set_state(BLE_DEV_PAD, 0, 0);
     ble_set_passkey(0);
   }

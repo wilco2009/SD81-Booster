@@ -59,5 +59,6 @@ const int OUTPUT_LATCH[] = {PD0, PD1, PD2, PD3, PD4, PD5, PD6, PD7};
 const int INPUT_LATCH[] = {PD8, PD9, PD10, PD11, PD12, PD13, PD14, PD15}; 
 
 extern uint8_t joy_cfg[5][2];
+extern uint8_t joy_codes[5];          // las teclas de LOAD *JOY como caracteres ZX81 (UP DOWN LEFT RIGHT FIRE; 0 = ESPACIO)
 
 #endif

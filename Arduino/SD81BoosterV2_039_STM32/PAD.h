@@ -51,10 +51,11 @@ void    pad_keys_defaults();         // solo los botones (op 1 con n = 0)
 // Op 7: n (0-17) codigos en el orden ARRIBA, ABAJO, IZQUIERDA, DERECHA, A, B, X, Y, LB, RB, LT, RT, SELECT, START, L3, R3, HOME.
 // Los que pasan de n no cambian; n = 0 vuelve a los de por defecto (direcciones y botones). false si alguno no es valido (ese queda sin tecla).
 bool    pad_set_all(uint8_t n, const uint8_t* codes);
+void    pad_get_all(uint8_t* codes);     // los 17 codigos actuales, en el orden del op 7 (para /SYS/JOYPAD.CFG)
 
 // CMD_KEYB: los 9 bytes de la trama (filas[8] + flags)
 void    keyb_apply(const uint8_t* p);
 bool    keyb_connected();           // ha llegado una trama con "conectado" hace menos de PAD_TIMEOUT_MS
-uint8_t keyb_flags();               // los flags de la ultima trama (bit0 conectado, bit1 modo juego); 0 si no hay teclado
+uint8_t keyb_flags();               // los flags de la ultima trama (bit0 conectado, bit1 modo juego, bit2 US); 0 si no hay teclado
 
 #endif

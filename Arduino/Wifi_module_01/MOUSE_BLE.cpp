@@ -666,6 +666,7 @@ static volatile int8_t  s_kbd_req_mode = -1;      // orden pendiente para keymap
 static volatile int8_t  s_kbd_req_layout = -1;    // idem keymap_set_layout
 static volatile uint8_t s_kbd_mode = KM_MODE_TEXT; // copia de keymap_mode() para el estado
 static uint8_t s_kbd_layout = KM_LAYOUT_ES;
+static uint8_t s_kbd_mode_nv = KM_MODE_TEXT;     // el modo guardado en la NVS ("mode"): se recupera al arrancar
 static uint8_t s_kbd_rows[8];                      // la ultima matriz mandada (para el estado)
 static uint32_t s_kbd_reports = 0, s_kbd_phantom = 0, s_kbd_qfull = 0;   // solo estadisticas
 
@@ -1002,7 +1003,10 @@ static void nvs_load(uint8_t s) {
     String n = p.getString("name", "");
     n.toCharArray(SL[s].saved_name, sizeof SL[s].saved_name);
     SL[s].ida_ok = p.isKey("ida") && p.getBytes("ida", SL[s].ida, sizeof SL[s].ida) == sizeof SL[s].ida;
-    if (s == DEV_KBD) s_kbd_layout = p.getUChar("lay", KM_LAYOUT_ES);
+    if (s == DEV_KBD) {
+      s_kbd_layout = p.getUChar("lay", KM_LAYOUT_ES);
+      s_kbd_mode_nv = p.getUChar("mode", KM_MODE_TEXT) == KM_MODE_GAME ? KM_MODE_GAME : KM_MODE_TEXT;
+    }
     p.end();
   }
 }
@@ -1021,6 +1025,7 @@ static void nvs_save_addr(uint8_t s, const char* a) {
 }
 static void nvs_save_ida(uint8_t s) { Preferences p; if (p.begin(SL[s].nvs, false)) { p.putBytes("ida", SL[s].ida, sizeof SL[s].ida); p.end(); } }
 static void nvs_save_layout() { Preferences p; if (p.begin(SL[DEV_KBD].nvs, false)) { p.putUChar("lay", s_kbd_layout); p.end(); } }
+static void nvs_save_mode()   { Preferences p; if (p.begin(SL[DEV_KBD].nvs, false)) { p.putUChar("mode", s_kbd_mode_nv); p.end(); } }
 
 // ------------------------------------------------------------------------------------------------------------------------------------
 // Vinculos de la pila BLE: olvidar solo los de un hueco (ble_store_clear() borraria los de todos)
@@ -2018,8 +2023,9 @@ static void hid_task(void*) {
     }
     if (kc && keymap_tick(millis(), rows)) kchanged = true;
     s_kbd_mode = keymap_mode();
+    if (s_kbd_mode != s_kbd_mode_nv) { s_kbd_mode_nv = s_kbd_mode; nvs_save_mode(); }   // texto/juego (orden, consola o Ctrl+Alt+Espacio): se guarda
     if (kc && (kchanged || now - kb_last >= BLE_HEARTBEAT_MS)) {
-      const uint8_t flags = 0x01 | (s_kbd_mode == KM_MODE_GAME ? 0x02 : 0x00);
+      const uint8_t flags = 0x01 | (s_kbd_mode == KM_MODE_GAME ? 0x02 : 0x00) | (s_kbd_layout == KM_LAYOUT_US ? 0x04 : 0x00);
       if (send_keyb(rows, flags)) { kb_last = now; memcpy(s_kbd_rows, rows, 8); }
       else kb_last = now - BLE_HEARTBEAT_MS + 20;     // reintenta en 20 ms
     } else if (!kc && kb_release) {
@@ -2053,6 +2059,7 @@ void mouse_ble_begin() {
   slots_init();
   for (uint8_t s = 0; s < DEV_N; s++) { nvs_load(s); s_cli_cb[s].dev = s; }
   s_kbd_req_layout = (int8_t)s_kbd_layout;
+  s_kbd_req_mode = (int8_t)s_kbd_mode_nv;           // el modo guardado
   s_kbd_q = xQueueCreate(16, sizeof(KbdEvt));
   xTaskCreate(tx_task, "mouse_tx", 6144, nullptr, 5, &s_tx_task);
   xTaskCreate(hid_task, "ble_hid_tx", 4096, nullptr, 5, &s_hid_task);   // la RAM va justa: no mas pila de la necesaria

@@ -76,7 +76,7 @@ Handshake igual que `NET_READ`/`NET_WRITE` (C es el reloj; `A` no sobrevive a `m
 | `LOAD *MOUSE THEN RUN` | conecta con el ratón guardado |
 | `LOAD *MOUSE THEN CLEAR` | desempareja (olvida el guardado y sus claves) |
 | `LOAD *MOUSE THEN STOP` o `LOAD *MOUSE STOP` | desconecta y no vuelve a conectar hasta `THEN RUN` |
-| `LOAD *MOUSE` / `LOAD *MOUSE TO A$` | muestra / guarda el estado en 16 caracteres: `CONECTADO`, `EMPAREJANDO 45S`, `BUSCANDO`, `PARADO`, `SIN RATON`, `SIN MODULO WIFI` (op 5) |
+| `LOAD *MOUSE` / `LOAD *MOUSE TO A$` | muestra / guarda el estado en 16 caracteres: `CONNECTED`, `PAIRING 45S`, `SEARCHING`, `DISABLED`, `NO MOUSE`, `NO WIFI MODULE` (op 5) |
 
 Necesita la ROM nueva (`z80rom/SDBOOST.ROM`, comando `*MOUSE`). Es el comando 77, op 3; no espera el resultado (el ESP32 recoge la orden en ~0,5 s). Para ver el resultado, espera un segundo y usa `LOAD *MOUSE`.
 

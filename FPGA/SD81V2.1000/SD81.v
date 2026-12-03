@@ -344,6 +344,8 @@ module SD81(
 	reg dbg_pause_tgl = 1'b0;	// orden 8 del MCU: pausa (la FPGA reacciona al cambio)
 	wire dbg_win;				// el bloque 1 lleva la pagina 63 (ventana del monitor)
 	wire dbg_mon;				// el monitor esta activo
+	wire seg_en;				// segmentacion activa (registro 12 de $3FEF)
+	wire seg_opnd, seg_stk, seg_rmw;	// seg_tracker
 	wire dbg_bram_rd;			// IN del indice 2 de $3FEF: el puerto A de la BRAM lee en dbg_bram_ptr
 	wire dbg_bram_wr;			// OUT del registro 7 de $3FEF: el puerto A de la BRAM escribe en dbg_bram_ptr
 	wire [15:0] dbg_bram_ptr;
@@ -2045,6 +2047,13 @@ assign DEBUG_RDY = 1'b0;
 		.index_prefix(m1t_index)
 	);
 
+	seg_tracker seg_tracker_inst (
+		.iclock(iclock), .nreset(nRESET),
+		.nM1(nM1), .nMREQ(nMREQ), .nRFSH(nRFSH), .nRD(nRD), .nIORQ(nIORQ),
+		.skip(tr_skip), .data(data),
+		.opnd(seg_opnd), .stk(seg_stk), .rmw(seg_rmw)
+	);
+
 	sim_int sim_int_inst (
 		.iclock(iclock),
 		.nreset(nRESET),
@@ -2073,6 +2082,7 @@ assign DEBUG_RDY = 1'b0;
 		.state(int_state),
 		.dbg_win(dbg_win),
 		.dbg_mon(dbg_mon),
+		.seg_en(seg_en),
 		.port_out(m1t_data),
 		.bram_rd(dbg_bram_rd),
 		.bram_wr(dbg_bram_wr),
@@ -2154,6 +2164,33 @@ assign DEBUG_RDY = 1'b0;
 		end
 
 		wire [7:0] mapper_data = block[{A10,A9,A8}];
+
+		// SEGMENTOS (claude/planning/segmentos_z80.md)
+		// OUT (C),A con BC = $C0EF + 256*r: r = 0 CS, 1 DS, 2 ES, 3 SEGMASK, 4 SS
+		reg [5:0] seg_cs = 6'd0, seg_ds = 6'd0, seg_es = 6'd0, seg_ss = 6'd0;
+		reg [7:0] seg_mask = 8'd0;
+		wire seg_port = (Addr[7:0] == 8'hEF) && (Addr[15:11] == 5'b11000) && (Addr[10:8] <= 3'd4);	// $C0EF-$C4EF
+		wire seg_port_wr = seg_port & ~nIOWR;
+		wire seg_port_rd = seg_port & ~nIORD;
+		always @(negedge iclock or negedge nRESET) begin
+			if (nRESET == 1'b0) begin
+				seg_cs <= 6'd0; seg_ds <= 6'd0; seg_es <= 6'd0; seg_ss <= 6'd0; seg_mask <= 8'd0;
+			end else if (seg_port_wr) begin
+				case (Addr[10:8])
+					3'd0: seg_cs <= data[5:0];
+					3'd1: seg_ds <= data[5:0];
+					3'd2: seg_es <= data[5:0];
+					3'd3: seg_mask <= data;
+					default: seg_ss <= data[5:0];
+				endcase
+			end
+		end
+		wire [7:0] seg_rd_data = (Addr[10:8] == 3'd0) ? {2'b00, seg_cs} :
+		                         (Addr[10:8] == 3'd1) ? {2'b00, seg_ds} :
+		                         (Addr[10:8] == 3'd2) ? {2'b00, seg_es} :
+		                         (Addr[10:8] == 3'd3) ? seg_mask : {2'b00, seg_ss};
+		wire map_or_seg_rd = mapper_port_rd | seg_port_rd;
+		wire [7:0] map_or_seg_data = seg_port_rd ? seg_rd_data : mapper_data;
 
 		// --- DOUBLE BUFFER: registro de control (unico driver de dbuf_en/front_blk/auto_blit_en) ---
 		// Dos vias de escritura:
@@ -2326,11 +2363,33 @@ assign DEBUG_RDY = 1'b0;
 		(nQS_en & (nRFSH | A14 | A15 | (wrx_en & A13)) || (~nQS_en & nRFSH))? {A9,A8,A7,A6,A5,A4,A3,A2,A1,A0}:  // normal access (wrx_en: WRX con I en $20-$3F, POKE 2058)
 		(~nQS_en & ~nRFSH)||SEL_128CHARS?{ram_Dlatch[7],ram_Dlatch[5:0],line_cnt[2:0]}:			// access  to char table on 128CHAR or QS mode
 		{A9,ram_Dlatch[5:0],line_cnt[2:0]};																		// access to char table on 64CHAR mode
+	// SEGMENTOS CS/DS/ES (claude/planning/segmentos_z80.md): en los bloques de
+	// SEGMASK, la pagina del mapper MAS el segmento de la clase del acceso:
+	//   M1 y operandos (seg_tracker)          -> CS, solo donde el ZX81 puede
+	//                                            ejecutar (seg_cs_ok, como MC45):
+	//                                            las M1 del eco del D-file no
+	//   lecturas de datos                     -> DS
+	//   escrituras                            -> ES
+	//   escrituras de lectura-modif.-escritura -> DS (INC (HL), CB, RLD...)
+	//   pila (PUSH, POP, CALL, RET, RST, EX (SP),HL, respuesta a INT) -> SS
+	//                                            (SS = 0 al reset: la pila sin segmento)
+	// Nada con seg_en a 0 (registro 12 de $3FEF), ni en el refresco, ni con el
+	// monitor del depurador activo. En medio paginado la suma da la vuelta en 32.
+	// La NMI no se distingue: en SLOW la pila no puede estar en la ventana.
+	wire [2:0] cur_blk = {A15,A14,A13};
+	wire [5:0] blk_page = block[cur_blk];
+	wire seg_code = ~nM1 | seg_opnd;						// opcode u operando: CS
+	wire seg_cs_ok = ~A15 | (EN_MC45 & (~A14 | mc45_ext67));	// donde el ZX81 puede ejecutar
+	wire seg_on = seg_en & ~dbg_mon & nRFSH & seg_mask[cur_blk] & (~seg_code | seg_cs_ok);
+	wire [5:0] seg_off = seg_code ? seg_cs : seg_stk ? seg_ss : ((nRD & ~seg_rmw) ? seg_es : seg_ds);
+	wire [5:0] seg_sum = blk_page + seg_off;
+	wire [5:0] seg_page = FULL_PAGING ? seg_sum : {1'b0, seg_sum[4:0]};
 	assign sram_page =
 		(~nQS_en & ~nRFSH)?block[3'b100]:								// access to char table on QS mode
 		(dbg_win & nRFSH & ~A15 & ~A14 & A13)? 6'd63:						// depurador: ventana del monitor en el bloque 1
 		(~nMODE48K &~nM1 & A15 & A14 & ~mc45_exec67)? block[{1'b0,A14,A13}]:		// access to execute at C000-FFFF in 48K mode (mc45_exec67 lo quita: ver MC45/M1NOT)
-		block[{ A15,A14,A13}];												// normal access
+		seg_on ? seg_page :												// segmentos
+		blk_page;														// normal access
 	// Con el Z80 en reset las escribe el MCU, que solo tiene 16 lineas de
 	// direccion. Con el monitor cargado (orden 9), la FPGA pone A16-A18 a 1
 	// en el bloque 7: asi el MCU escribe DEBUG.BIN en la pagina 63
@@ -2693,7 +2752,7 @@ assign DEBUG_RDY = 1'b0;
 			if (lFRAMES_read || hFRAMES_read || ay_psg_read[0] || ay_psg_read[1] ||
 				micro_wr) data_dir <= 1'b0;
 			else if (micro_rd) data_dir<= 1'b1;
-			else if (~nOE_CTRL_CLOCK || !nOE_IL || mapper_port_rd || kbdint || 
+			else if (~nOE_CTRL_CLOCK || !nOE_IL || map_or_seg_rd || kbdint || 
 				chroma_mode_rd || int_dataout_en || m1t_rd) data_dir <= 1'b0;
 			else data_dir<= 1'b1;
 		end
@@ -2709,7 +2768,7 @@ assign DEBUG_RDY = 1'b0;
 						micro_wr?O7:
 						micro_rd?1'bz:
 						m1t_rd? m1t_data[7] :
-						mapper_port_rd? mapper_data[7] : 
+						map_or_seg_rd? map_or_seg_data[7] : 
 						int_dataout_en? int_data_out[7]:
 						1'bz;
 		assign D6 =
@@ -2722,7 +2781,7 @@ assign DEBUG_RDY = 1'b0;
 						micro_wr?O6:
 						micro_rd?1'bz:
 						m1t_rd? m1t_data[6] :
-						mapper_port_rd? mapper_data[6] : 
+						map_or_seg_rd? map_or_seg_data[6] : 
 						int_dataout_en? int_data_out[6]:
 						1'bz;
 		assign D5 =
@@ -2735,7 +2794,7 @@ assign DEBUG_RDY = 1'b0;
 						micro_wr?O5:
 						micro_rd?1'bz:
 						m1t_rd? m1t_data[5] :
-						mapper_port_rd? mapper_data[5] : 
+						map_or_seg_rd? map_or_seg_data[5] : 
 						chroma_mode_rd? 1'b0:					// Colour modes availables, chroma switch 6 allways on
 						int_dataout_en? int_data_out[5]:
 						1'bz;
@@ -2749,7 +2808,7 @@ assign DEBUG_RDY = 1'b0;
 						micro_wr?O4:
 						micro_rd?1'bz:
 						m1t_rd? m1t_data[4] :
-						mapper_port_rd? mapper_data[4] : 
+						map_or_seg_rd? map_or_seg_data[4] : 
 						kbdint & !kbd_data[4]?  1'b0:
 						int_dataout_en? int_data_out[4]:
 						1'bz;
@@ -2763,7 +2822,7 @@ assign DEBUG_RDY = 1'b0;
 						micro_wr?O3:
 						micro_rd?1'bz: 
 						m1t_rd? m1t_data[3] :
-						mapper_port_rd? mapper_data[3] : 
+						map_or_seg_rd? map_or_seg_data[3] : 
 						kbdint & !kbd_data[3]?  1'b0:
 						int_dataout_en? int_data_out[3]:
 						1'bz;
@@ -2777,7 +2836,7 @@ assign DEBUG_RDY = 1'b0;
 						micro_wr?O2:
 						micro_rd?1'bz:
 						m1t_rd? m1t_data[2] :
-						mapper_port_rd? mapper_data[2] : 
+						map_or_seg_rd? map_or_seg_data[2] : 
 						kbdint & !kbd_data[2]?  1'b0:
 						int_dataout_en? int_data_out[2]:
 						1'bz;
@@ -2791,7 +2850,7 @@ assign DEBUG_RDY = 1'b0;
 						micro_wr?O1:
 						micro_rd?1'bz:
 						m1t_rd? m1t_data[1] :
-						mapper_port_rd? mapper_data[1] : 
+						map_or_seg_rd? map_or_seg_data[1] : 
 						kbdint & !kbd_data[1]?  1'b0:
 						int_dataout_en? int_data_out[1]:
 						1'bz;
@@ -2806,7 +2865,7 @@ assign DEBUG_RDY = 1'b0;
 						micro_wr?O0:
 						micro_rd?1'bz:
 						m1t_rd? m1t_data[0] :
-						mapper_port_rd? mapper_data[0] : 
+						map_or_seg_rd? map_or_seg_data[0] : 
 						kbdint & !kbd_data[0]?  1'b0:
 						int_dataout_en? int_data_out[0]:
 						1'bz;
@@ -2865,7 +2924,7 @@ assign DEBUG_RDY = 1'b0;
 //						ay_psg_read[1]?ay_data_o[1][0]:
 //						micro_wr?O0:
 //						micro_rd?1'bz:
-//						mapper_port_rd? mapper_data[0] : 
+//						map_or_seg_rd? map_or_seg_data[0] : 
 //						kbdint & !kbd_data[0]?  1'b0:
 //						int_dataout_en? int_data_out[0]:
 //						1'bz;

@@ -238,6 +238,8 @@ Los caracteres del op 5 están en código ZX81 (espacio = 0, dígitos 28 a 37, l
 - El ancho sigue a `POKE 2095` (recorte) y el origen a `POKE 2094` (desplazamiento); los modos de 160 no cambian. Quitar de los apartados de sprites y de los modos anchos cualquier frase que diga que no hay sprites en 70/80 columnas.
 - Programa de prueba `EXAMPLES/SPR80` (Software.zip). La ayuda `/MAN/SPRITE.txt`, si cita la limitacion, debe cambiarse. Versiones minimas: FPGA (la que salga con esto), ROM sin cambios, STM32/WiFi solo para que el depurador dibuje los sprites en 70/80 (opcional).
 
+- **Segmentos CS/DS/ES y SS (FPGA, 2-3/12/2026, probados en placa con SEGTEST).** Diseño y reglas en `claude/planning/segmentos_z80.md`. Para el manual (Apéndice nuevo, junto al mapper 15.3): modelo de programación (el segmento se SUMA a la página del mapper, solo en los bloques de SEGMASK, páginas de 8 KB); registros `OUT (C),A` con B = $C0 + r (0 CS, 1 DS, 2 ES, 3 SEGMASK, 4 SS) en `$xxEF`, `IN A,(C)` los lee; activar/desactivar con el registro 12 de `$3FEF` (`OUT $44` + valor) e índice 21 para leerlo; qué va por cada segmento (opcodes y operandos CS; lecturas DS; escrituras ES; INC (HL)/CB/RLD... por DS; la pila por SS, que a 0 es sin segmento; con SS ≠ DS las variables locales leídas con (IX+d) o (HL) van por DS); reglas: en SLOW la pila fuera de la ventana (la NMI no se detecta), CS solo donde MC45 deja ejecutar, bloques 0/2/3 bajo responsabilidad del programa, en paginación simple la suma da la vuelta en 32; el monitor los suspende. Programa de prueba `EXAMPLES/SEGTEST`. Requiere la FPGA que salga con esto.
+
 ## Para cada release
 
 - Fila nueva en el historial de versiones (ES y EN), con la versión de cada parte (STM32, ROM, FPGA, WiFi).

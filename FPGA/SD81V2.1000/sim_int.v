@@ -106,6 +106,11 @@
 //       15 firma 52h
 //       20 el RATON (mouse_regs.v): OUT $24 lo elige, copia los 8 bytes (una foto) y pone el puntero a 0;
 //         cada IN devuelve el byte siguiente (como el 6): x, y, botones, rueda, rawx, rawy, seq, estado
+//       21 SEGMENTOS: bit 0 = activos (OUT $25 lo elige)
+//  SEGMENTOS CS/DS/ES (claude/planning/segmentos_z80.md): OUT $44 y el OUT
+//  siguiente es el registro 12 (bit 0: 1 activa, 0 desactiva; al reset 0).
+//  Los registros CS/DS/ES/SEGMASK/SS estan en SD81.v (puerto $C0EF-$C4EF) y la
+//  clase de cada acceso la da seg_tracker (al final de este fichero)
 //
 //  TRAZA (orden 12 del MCU): con ella puesta, cada M1 que empieza una
 //  instruccion del programa (prog_m1: no las que sirve la FPGA ni las del
@@ -119,6 +124,9 @@
 //  system_clk, con tr_go sincronizado. El puntero (la entrada siguiente)
 //  se lee con los indices 7/8: el MCU lee el anillo al parar
 //
+// Revision 0.22 - Segmentos CS/DS/ES: registro 12 (OUT $44 + valor) = activar, indice 21 lo lee (salida seg_en).
+//                 Modulo nuevo seg_tracker: operandos (CS), pila (sin segmento), lectura-modificacion-escritura (DS)
+//                 (2026-12-03: la pila va por SS, registro 4 del puerto de SD81.v; SS = 0 = sin segmento)
 // Revision 0.21 - Indice 20 = el raton Bluetooth (mouse_regs.v; el MCU lo escribe por las ordenes 14 y 15). OUT $24 lo
 //                 elige y toma una foto de sus 8 bytes; cada IN devuelve el siguiente. Sin espera: el Z80 lo lee en
 //                 microsegundos, sin pasar por el MCU. Nuevo puerto de entrada mouse_regs
@@ -246,6 +254,7 @@ module sim_int(
 	output reg [2:0] scr_fine_y = 3'd0,		// scroll fino vertical (Spectrum), registro 8 (ver spec_scroll_addr.v)
 	output reg [4:0] scr_reg_top = 5'd0,	// region vertical que se mueve: primera fila (registro 10)
 	output reg [4:0] scr_reg_bot = 5'd23,	// ... y ultima (registro 11)
+	output reg seg_en = 1'b0,			// segmentacion activa (registro 12, indice 21)
 	output reg [2:0] scr_cmd = 3'd0,		// orden del motor de scroll (registro 9); estable cuando scr_cmd_tog cambia
 	output reg scr_cmd_tog = 1'b0,			// cambia con cada orden aceptada
 	input wire scr_tstart,					// de system_clk: el motor ha aceptado la orden (copia de scr_cmd_tog)
@@ -521,6 +530,7 @@ module sim_int(
 			5'd18: port_out = {3'd0, scr_reg_top};
 			5'd19: port_out = {3'd0, scr_reg_bot};
 			5'd20: port_out = mshadow[{mptr, 3'b000} +: 8];	// el raton: x, y, botones, rueda, rawx, rawy, seq, estado
+			5'd21: port_out = {7'd0, seg_en};		// segmentacion activa
 			default: port_out = 8'h00;
 		endcase
 	end
@@ -555,6 +565,7 @@ module sim_int(
 			scr_fine_y <= 3'd0;
 			scr_reg_top <= 5'd0;
 			scr_reg_bot <= 5'd23;
+			seg_en <= 1'b0;
 			scr_cmd <= 3'd0;
 			scr_cmd_tog <= 1'b0;
 			mst_s <= 2'b00;
@@ -647,6 +658,7 @@ module sim_int(
 							end
 							4'd2: scr_reg_top <= data[4:0];		// registro 10
 							4'd3: scr_reg_bot <= data[4:0];		// registro 11
+							4'd4: seg_en <= data[0];			// registro 12: segmentacion
 							default: ;
 						endcase
 					end else if (wexp) begin
@@ -932,4 +944,124 @@ module trace_wr(
 	assign we = (st != 2'd0);
 	assign waddr = {5'b00010, ptr, st[1]};		// $1000-$17FF
 	assign wdata = st[1] ? tr_pc[15:8] : tr_pc[7:0];
+endmodule
+
+
+//////////////////////////////////////////////////////////////////////////////////
+// seg_tracker -- clase de cada acceso a memoria para los segmentos CS/DS/ES
+//
+//  claude/planning/segmentos_z80.md. Como m1_tracker, sigue las M1 en iclock y
+//  procesa cada una al acabar. Ademas cuenta los bytes de operando que vienen
+//  detras del opcode (lecturas que no son M1: van por CS) y marca si los accesos
+//  de datos de la instruccion son de pila (SS) o de lectura-
+//  modificacion-escritura (las escrituras van por DS en vez de ES).
+//  Las M1 del video (NOP forzado) y las de un HALT cuentan como NOP (skip).
+//////////////////////////////////////////////////////////////////////////////////
+module seg_tracker(
+	input wire iclock,
+	input wire nreset,
+	input wire nM1,
+	input wire nMREQ,
+	input wire nRFSH,
+	input wire nRD,
+	input wire nIORQ,
+	input wire skip,				// tr_skip de SD81.v: M1 del video o de un HALT
+	input wire [7:0] data,
+	output wire opnd,				// la lectura en curso (no M1) es un operando: CS
+	output reg stk = 1'b0,			// datos de la instruccion en curso: pila (SS)
+	output reg rmw = 1'b0			// escrituras de la instruccion en curso: por DS
+	);
+
+	localparam [1:0] stNORMAL = 2'd0, stSECOND = 2'd1, stINDEX = 2'd2;
+	reg [1:0] state = stNORMAL;
+	reg ed = 1'b0;					// stSECOND: 1 = ED xx, 0 = CB xx
+	reg m1_prev = 1'b0;
+	reg rd_prev = 1'b0;
+	reg [7:0] op = 8'd0;
+	reg op_skip = 1'b0;
+	reg [1:0] cnt = 2'd0;
+
+	assign opnd = (cnt != 2'd0);
+
+	wire m1_sample = ~nMREQ & ~nM1 & nRFSH;
+	wire m1_end = m1_prev & ~m1_sample;
+	wire rd_sample = ~nMREQ & nM1 & nRFSH & ~nRD;
+	wire rd_end = rd_prev & ~rd_sample;
+	wire intack = ~nM1 & ~nIORQ;
+
+	// bytes de operando tras un opcode sin prefijo (o tras DD/FD)
+	function [1:0] n_main(input [7:0] o);
+		casez (o)
+			8'b00??0001, 8'b001??010, 8'b11???010, 8'b11000011,
+			8'b11???100, 8'b11001101:							n_main = 2'd2;
+			8'b00???110, 8'b00010000, 8'b00011000, 8'b001??000,
+			8'b11???110, 8'b11010011, 8'b11011011:			n_main = 2'd1;
+			default:										n_main = 2'd0;
+		endcase
+	endfunction
+
+	// formas con (HL) que con DD/FD llevan desplazamiento d
+	function idx_d(input [7:0] o);
+		idx_d = (o == 8'h34) | (o == 8'h35) | (o == 8'h36) |
+		        ((o[7:6] == 2'b01) & ((o[2:0] == 3'b110) | (o[5:3] == 3'b110)) & (o != 8'h76)) |
+		        ((o[7:6] == 2'b10) & (o[2:0] == 3'b110));
+	endfunction
+
+	always @(posedge iclock or negedge nreset) begin
+		if (~nreset) begin
+			state <= stNORMAL; ed <= 1'b0;
+			m1_prev <= 1'b0; rd_prev <= 1'b0;
+			op <= 8'd0; op_skip <= 1'b0;
+			cnt <= 2'd0; stk <= 1'b0; rmw <= 1'b0;
+		end else begin
+			m1_prev <= m1_sample;
+			rd_prev <= rd_sample;
+			if (m1_sample) begin
+				op <= data;
+				op_skip <= skip;
+			end
+			if (intack) begin						// respuesta a INT: lo que sigue es la pila
+				state <= stNORMAL;
+				cnt <= 2'd0; stk <= 1'b1; rmw <= 1'b0;
+			end else if (m1_end) begin
+				if (op_skip) begin					// video o HALT: NOP
+					state <= stNORMAL;
+					cnt <= 2'd0; stk <= 1'b0; rmw <= 1'b0;
+				end else case (state)
+					stSECOND: begin
+						state <= stNORMAL;
+						if (ed) begin
+							cnt <= ((op[7:6] == 2'b01) && (op[2:0] == 3'b011)) ? 2'd2 : 2'd0;	// LD (nn),rr / LD rr,(nn)
+							stk <= (op[7:6] == 2'b01) && (op[2:0] == 3'b101);					// RETN / RETI
+							rmw <= (op == 8'h67) || (op == 8'h6F);								// RRD / RLD
+						end else begin
+							cnt <= 2'd0; stk <= 1'b0; rmw <= 1'b1;								// CB: toda escritura es RMW
+						end
+					end
+					default: begin							// stNORMAL o stINDEX
+						if (op == 8'hED) begin
+							state <= stSECOND; ed <= 1'b1;
+						end else if (op == 8'hDD || op == 8'hFD) begin
+							state <= stINDEX;
+						end else if (op == 8'hCB) begin
+							if (state == stINDEX) begin		// DD CB d op: d y op son lecturas normales
+								state <= stNORMAL;
+								cnt <= 2'd2; stk <= 1'b0; rmw <= 1'b1;
+							end else begin
+								state <= stSECOND; ed <= 1'b0;
+							end
+						end else begin
+							cnt <= n_main(op) + {1'b0, (state == stINDEX) & idx_d(op)};
+							stk <= (op[7:6] == 2'b11);		// RET, POP, PUSH, CALL, RST, EX (SP),HL (y los que no tocan memoria)
+							rmw <= (op == 8'h34) || (op == 8'h35);
+							state <= stNORMAL;
+						end
+					end
+				endcase
+			end else if (rd_end && cnt != 2'd0) begin
+				cnt <= cnt - 2'd1;
+			end
+		end
+	end
+
 endmodule

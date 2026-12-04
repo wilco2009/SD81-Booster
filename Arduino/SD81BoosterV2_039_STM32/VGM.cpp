@@ -10,6 +10,7 @@ uint8_t VGM_mode = 0;
 SdFile VGMFile;
 uint8_t retries = 0;
 uint32_t vgm_data_start = 0x100;  // fallback if the header field can't be read
+uint32_t vgm_loop_start = 0x100;  // donde vuelve en modo bucle: offset de bucle de la cabecera (0x1C) o, si no hay, el inicio de los datos
 char vgm_path[MAX_FILENAME_LEN] = "";   // el VGM abierto (para los snapshots)
 static uint32_t vgm_due_ms = 0;         // plazo de la siguiente orden (ver vgm_wait_samples); 0 = al abrir, para resincronizar
 static uint32_t vgm_due_frac = 0;       // resto, en milesimas de muestra
@@ -56,8 +57,17 @@ uint8_t openVGM(char* s){
     dataOffsetRel = 0;
   }
   vgm_data_start = dataOffsetRel ? (0x34 + dataOffsetRel) : 0x40;
+  // Loop offset (VGM spec): 4 bytes at 0x1C, relative to itself; 0 = no loop point, loop from the start of the data.
+  vgm_loop_start = vgm_data_start;
+  VGMFile.seekSet(0x1C);
+  if (VGMFile.read(offbuf, 4) == 4) {
+    uint32_t loopRel = (uint32_t)offbuf[0] | ((uint32_t)offbuf[1]<<8) |
+                       ((uint32_t)offbuf[2]<<16) | ((uint32_t)offbuf[3]<<24);
+    if (loopRel && (0x1C + loopRel) >= vgm_data_start)
+      vgm_loop_start = 0x1C + loopRel;
+  }
   VGMFile.seekSet(vgm_data_start); // skip header
-  log_3("skiping header, data at %lu", vgm_data_start);
+  log_3("skiping header, data at %lu, loop at %lu", vgm_data_start, vgm_loop_start);
   //DAC_Init(DAC_AY);
 
   return 0;
@@ -166,7 +176,7 @@ void read_next_VGM_command(){
       }
       break;
     case -1:
-      if (VGM_mode == 1) VGMFile.seekSet(vgm_data_start); // repeat again
+      if (VGM_mode == 1) VGMFile.seekSet(vgm_loop_start); // repeat again (from the loop point)
       else {
         log_0("Error reading command");
         if (result < 0) {

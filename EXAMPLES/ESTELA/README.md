@@ -205,7 +205,7 @@ La fase 5 no cambió el juego: es la comprobación en el arnés de que, con el l
 |-------|--------|
 | O P Q A | Mover la nave (izquierda, derecha, arriba, abajo; mantener) |
 | B | Bomba (pulsación nueva; si llevas alguna): toda la pantalla **tiembla** 24 imágenes con un ruido grave, los enemigos en pantalla explotan y el jefe pierde 10 vidas |
-| ESPACIO | Disparar (mantenido: un disparo cada 6 imágenes). Con `LOAD *JOY "OPQA "` el joystick DB9 hace lo mismo. En el fin de partida, pasados 2 segundos, una pulsación nueva vuelve a empezar **por el nivel 1** con la dificultad inicial |
+| ESPACIO | Disparar (mantenido: un disparo cada 6 imágenes). El joystick DB9 hace lo mismo con la asignación de fábrica (`LOAD *JOY "QAOP "`). En el fin de partida, pasados 2 segundos, una pulsación nueva vuelve a empezar **por el nivel 1** con la dificultad inicial |
 | S | Velocidad del scroll: la del nivel al empezar (1 píxel por imagen, borde **verde**) → 1 cada 2 imágenes (**cyan**) → 2 por imagen (**amarillo**) → parado (**rojo**) → 1 por imagen |
 | R | Volver al principio del nivel **actual**, con la nave en su sitio, 3 vidas y el marcador a 0 (la pantalla se queda en negro unas 4 imágenes mientras se repinta; misma dificultad) |
 | I | Vidas infinitas sí / no, para probar (el borde se pone del mismo color, pero brillante); dura hasta salir |

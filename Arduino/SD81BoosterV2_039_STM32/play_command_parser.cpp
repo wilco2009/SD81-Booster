@@ -254,6 +254,7 @@ static bool process_channel_event(uint8_t channel_idx) {
 
         // --- Comandos de configuración (no tienen duración) ---
         switch (cmd_char) {
+            case '=':   // sostenido: el ZX81 no tiene '#'
             case '#':{
                 sharp = true;
                 channel->current_index++; 

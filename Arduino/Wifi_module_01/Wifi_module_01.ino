@@ -32,7 +32,7 @@
 
 // WiFi module (ESP32-C3) own firmware version, shown on the web UI and in
 // /MAN/IP.TXT. Bump this before building a new ESP32FW.BIN release.
-#define WIFI_FW_VERSION "1.5"
+#define WIFI_FW_VERSION "1.6"
 
 WebServer server(80);
 

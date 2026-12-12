@@ -8,7 +8,7 @@
 
 		db	.S,.D,.8,.1	; "SD81" interface signature
 ; 8196 ($2004)
-VERSION:	db	$19		; ROM version 1.9
+VERSION:	db	$20		; ROM version 2.0
 
 ; 8197 ($2005)
 		pop	hl		; utility for finding your address

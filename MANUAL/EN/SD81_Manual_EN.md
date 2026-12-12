@@ -106,6 +106,18 @@ Version 1.0
 
 [9.9 Network games](#network-games)
 
+[9.10 Bluetooth mouse, keyboard and gamepad](#bluetooth-mouse-keyboard-and-gamepad)
+
+[9.10.1 Pairing and commands](#pairing-and-commands)
+
+[9.10.2 The mouse](#the-mouse)
+
+[9.10.3 The keyboard](#the-keyboard)
+
+[9.10.4 The gamepad](#the-gamepad)
+
+[9.10.5 Web console and common problems](#web-console-and-common-problems)
+
 [10. Sound](#sound)
 
 [10.1 PLAY Command --- Music with the AY chip](#play-command-music-with-the-ay-chip)
@@ -164,9 +176,29 @@ Version 1.0
 
 [13.6 Wide Screen Modes --- COL80 / COL70 / COL32 Commands](#wide-screen-modes-col80-col70-col32-commands)
 
+[13.7 ESTELA: a 256-colour shoot-\'em-up](#estela-a-256-colour-shoot-em-up)
+
+[Installation and loading](#installation-and-loading)
+
+[The title](#the-title)
+
+[Keys](#keys)
+
+[How to play](#how-to-play)
+
+[The music](#the-music)
+
+[If it does not start](#if-it-does-not-start)
+
+[For programmers](#for-programmers)
+
+[13.8 SOLITARIO: Klondike with a mouse](#solitario-klondike-with-a-mouse)
+
+[13.9 SCUMM: Maniac Mansion, Zak McKracken and Monkey Island](#scumm-maniac-mansion-zak-mckracken-indiana-jones-and-monkey-island)
+
 [14. Error Codes](#error-codes)
 
-[15. For Programmers](#for-programmers)
+[15. For Programmers](#for-programmers-1)
 
 [15.1 Expansion ROM Map](#expansion-rom-map)
 
@@ -328,6 +360,8 @@ Version 1.0
 
 [Coordinate system](#coordinate-system)
 
+[Sprites in 70 and 80 columns](#sprites-in-70-and-80-columns)
+
 [Address map (POKE 2100-2131)](#address-map-poke-2100-2131)
 
 [How each pixel is drawn](#how-each-pixel-is-drawn)
@@ -460,6 +494,16 @@ Version 1.0
 
 [INI options for automatic starts](#ini-options-for-automatic-starts)
 
+[Script mode: automated tests](#script-mode-automated-tests)
+
+[The script](#the-script)
+
+[Interactive mode](#interactive-mode)
+
+[Example](#example)
+
+[Not implemented (design limits)](#not-implemented-design-limits)
+
 [Differences from the real hardware](#differences-from-the-real-hardware)
 
 [Troubleshooting](#troubleshooting-1)
@@ -501,6 +545,22 @@ Version 1.0
 [The net.inc library and the game.inc controller](#the-net.inc-library-and-the-game.inc-controller)
 
 [Trying it by hand](#trying-it-by-hand)
+
+[Appendix N --- Bluetooth for programmers: mouse, keyboard and gamepad](#appendix-n-bluetooth-for-programmers-mouse-keyboard-and-gamepad)
+
+[The mouse: the debugger port, index 20](#the-mouse-the-debugger-port-index-20)
+
+[The mouse: MCU command 77](#the-mouse-mcu-command-77)
+
+[The keyboard and the gamepad: MCU command 78](#the-keyboard-and-the-gamepad-mcu-command-78)
+
+[Appendix O --- Z80 segments CS, DS, ES and SS](#appendix-o-z80-segments-cs-ds-es-and-ss)
+
+[Programming model](#programming-model)
+
+[What goes through each segment](#what-goes-through-each-segment)
+
+[Rules and limitations](#rules-and-limitations)
 
 *When opening the document, right-click on the table of contents and select \'Update Field\' to see page numbers.*
 
@@ -652,11 +712,19 @@ The STAT LED indicates the state of the interface through colour and blink combi
 </tr>
 <tr>
 <td style="text-align: center;"><strong>Orange blinking</strong></td>
-<td style="text-align: center;">Waiting for FPGA</td>
+<td style="text-align: center;">Start-up: resetting the Z80 and the FPGA</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>Solid blue</strong></td>
+<td style="text-align: center;">Quick Silva button held down: start-up waits until it is released (more than 5 s: the clock is reset)</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>Pink blinking</strong></td>
+<td style="text-align: center;">Initialising the SD card and waiting for the FPGA</td>
 </tr>
 <tr>
 <td style="text-align: center;"><strong>Blue/Red blink</strong></td>
-<td style="text-align: center;">Error initialising SD card</td>
+<td style="text-align: center;">Error initialising the SD card or opening /SYS/SDBOOST.ROM</td>
 </tr>
 <tr>
 <td style="text-align: center;"><strong>Orange/Red blink</strong></td>
@@ -773,7 +841,7 @@ The interface will search the SD card root by default. You can organise your pro
 
 > /
 >
-> ├── AUTOEXEC.P ← Program that loads at boot
+> ├── AUTOEXEC.P ← Program that runs when you type RUN
 >
 > ├── JUEGOS/
 >
@@ -903,9 +971,12 @@ The LOAD FAST command automatically detects the file type by extension and behav
 | **.P** | Standard ZX81 BASIC program. The interface calculates the real program size from the system variables and discards trailing bytes at the end of the file. |
 | **.81** | Same as .P. |
 | **.P81** | Multi-program format. The interface skips the embedded filename before reading the data. |
+| **.B81** | BASIC program in text form: the interface converts it to .P when loading it. If it has errors, see them with LOAD THEN PRINT \"\*B81ERR\". |
 | **.ROM** | ROM file. The interface loads the content at address 0 of the address space and resets the system. Control does not return to BASIC. |
 | **.WAV** | Uncompressed audio file (PCM). The interface plays it directly instead of loading it into memory. |
 | **Others** | The file is loaded entirely into memory as-is, without any processing. |
+
+.T81 files, which hold several programs, are used as if they were folders (see 8.6).
 
 | **⚠** | *Loading a file with the .ROM extension via LOAD FAST causes an immediate system reset. Make sure the file contains a valid ROM before loading it, as a corrupted file could leave the system in an unrecoverable state until it is rebooted with another ROM.* |
 |------|------------------------------------------------------------------|
@@ -998,6 +1069,7 @@ To copy a file:
 | **ℹ** | *TO is a BASIC token (SHIFT + 4), not typed letter by letter.* |
 |:----:|------------------------------------------------------------------|
 | **ℹ** | *The date and time of the destination file is not preserved; the copied file will have the date and time of the moment of copying.* |
+| **ℹ** | *If the destination already exists, \*CP overwrites it without asking. \*MV, on the other hand, refuses (error J).* |
 
 ### 8.5 Free Space on SD
 
@@ -1152,6 +1224,8 @@ This command would look for the file /MAN/PLAY.TXT on the SD and display its con
 
 This would display the content of /MAN/INSTRUCTIONS.TXT, ideal for showing the instructions of a game or program from within the BASIC program itself.
 
+The SD also carries the help for the Bluetooth commands: LOAD THEN PRINT \"\*KEYB\" (with the keyboard key combinations), \"\*PAD\" and \"\*MOUSE\" (files KEYB.TXT, PAD.TXT and MOUSE.TXT in the /MAN/ folder), and all three are listed in \"\*HELP\". See 9.10.
+
 ## 9.6 Programmable Joystick --- JOY Command
 
 The SD81 Booster incorporates a DB9 joystick port whose button mapping is fully configurable. The LOAD \*JOY command allows assigning a ZX81 key to each direction and the fire button of the joystick.
@@ -1186,6 +1260,10 @@ In this example the fire button is assigned to the ENTER key.
 
 | **💡** | *Check the controls of each game before configuring the joystick. Many ZX81 games use different key combinations, and with this command you can map them to any standard 9-pin joystick without modifying the software.* |
 |------|------------------------------------------------------------------|
+
+**Reading the configured keys.** LOAD \*JOY with no string shows on screen the five keys of the joystick, in the order in which they are set (up, down, left, right, fire; the space is shown as a space). LOAD \*JOY TO J\$ stores them in the string variable J\$ in that same order, so LOAD \*JOY J\$ puts them back as they were. At power-up they are QAOP and space. With an older STM32, it gives error B.
+
+**They are kept when you power off.** The joystick keys, and those of the Bluetooth gamepad (9.10), are stored in the file /SYS/JOYPAD.CFG on the SD: the first change creates it, and if you delete it the factory keys come back.
 
 ## 9.7 WiFi Module (optional)
 
@@ -1309,7 +1387,7 @@ This requires the **Arduino IDE** with ESP32 board support installed, selecting 
 
 TELNET is a terminal for connecting to BBSes and telnet servers from the ZX81, through the WiFi module. It shows 80 columns by 24 rows in Superfast mode, with the 256-character CP437 font and ANSI colours, and understands the control sequences BBSes use (ANSI and ADM-3A). It is in Software.zip, in the SD81/TOOLS/TELNET folder: copy the folder to the SD card and load the program:
 
-> LOAD \"TELNET.P\"
+> LOAD FAST \"TELNET.P\"
 
 The terminal works like a Hayes modem: AT commands are typed on the terminal screen itself.
 
@@ -1337,7 +1415,9 @@ The keyboard is the same as in CP/M (see the CP/M keyboard table in Appendix I),
 
 ## 9.9 Network games
 
-With the WiFi module (9.7), two SD81 Booster can play turn-based games over the internet, each at home and with no server of our own: both interfaces connect as clients to a public mailbox (an MQTT server) and send the moves through it. There are four games: Connect 4 (CONNECT4), chess (CHESS) and Scrabble (SCRABBLE), which are turn-based, and the sports games (SPORTS), which are played in real time; and a test chat (NETCHAT). They are in Software.zip, in the folders SD81/NETGAMES/CONNECT4, CHESS, SCRABBLE, SPORTS and NETCHAT. Copy the game\'s folder to the SD card and load its .P program, which is a small loader: it reads the .BIN with the game from the same directory, so the two files must be together.
+With the WiFi module (9.7), two SD81 Booster can play turn-based games over the internet, each at home and with no server of our own: both interfaces connect as clients to a public mailbox (an MQTT server) and send the moves through it. There are four games: Connect 4 (CONNECT4), chess (CHESS) and Scrabble (SCRABBLE), which are turn-based, and the sports games (SPORTS), which are played in real time; and a test chat (NETCHAT). They are in Software.zip, in the folders SD81/NETGAMES/CONNECT4, CHESS, SCRABBLE, SPORTS and NETCHAT. Copy the game\'s folder to the SD card and load its .B81 program, which is a small loader: it reads the .BIN with the game from the same directory, so the two files must be together.
+
+To start a game, go into its folder and type, for instance, LOAD FAST \"CHESS.B81\" THEN GOTO 1, or pick the .B81 in the explorer (Appendix J).
 
 You need the WiFi module with the network configured (/SYS/WIFI.CFG, see 9.7) and the FPGA with the Superfast modes. The debugger monitor is not needed.
 
@@ -1379,7 +1459,7 @@ When you create the room you choose each player\'s time: no clock, 5, 10, 15 or 
 
 **Scrabble:**
 
-Scrabble for two players, in English or Spanish. The ZX81\'s Z80 does everything: the rules, the scoring and the check of every word against a dictionary that lives on the SD card; there is no server that plays or checks anything. It loads like the other games (the .P program is a small loader that reads the .BIN in the same folder) and, besides the two game files, it needs the dictionary in that same folder (see «Scrabble dictionaries» below). If it is missing, the game warns with NO DICTIONARY FILE IN THE SD and does not let you play.
+Scrabble for two players, in English or Spanish. The ZX81\'s Z80 does everything: the rules, the scoring and the check of every word against a dictionary that lives on the SD card; there is no server that plays or checks anything. It loads like the other games (the .B81 program is a small loader that reads the .BIN in the same folder) and, besides the two game files, it needs the dictionary in that same folder (see «Scrabble dictionaries» below). If it is missing, the game warns with NO DICTIONARY FILE IN THE SD and does not let you play.
 
 - **Language.** When you create the room (1) you choose 1 = ENGLISH or 2 = SPANISH. The language goes in the first letter of the room code (A English, B Spanish), so whoever joins has nothing to choose. The bag always holds 100 tiles (98 plus 2 blanks), with the official distribution and values of each language (table below).
 
@@ -1471,6 +1551,10 @@ A single program with the sports of the 1970s tennis consoles (the AY-3-8500 chi
 
 - **Practice:** one player and no network: it counts the run of hits and the best run.
 
+![](media/image9.png){width="3.2in" height="2.4in"}
+
+*SPORTS in Practice mode*
+
 - **Options.** before creating the room you choose the game and the options: normal or small paddles, slow or fast ball, soft or wide angles. They travel in the first letter of the room code (A Tennis, B Hockey, C Squash, plus the options), so whoever joins has nothing to choose.
 
 - **Keys and rules.** Q and A (or the joystick) move the paddle; P shows the ping in milliseconds, and X quits. Whoever reaches 15 points wins; whoever lost the point serves. At the end, ENTER proposes another game (decided by whoever created the room).
@@ -1483,13 +1567,155 @@ A minimal chat to test the network between two interfaces: one picks new room, t
 
 Note: the moves travel unencrypted through a public MQTT server, signed with a key derived from the room code. That stops a stranger from injecting moves, but it does not hide them: do not send anything sensitive. To write your own game, see Appendix M.
 
+## 9.10 Bluetooth mouse, keyboard and gamepad
+
+With the WiFi module (9.7), the SD81 Booster can use a mouse (LOAD \*MOUSE), a keyboard (LOAD \*KEYB) and a game controller (LOAD \*PAD) over Bluetooth Low Energy (BLE), all three at the same time. The keyboard types into the ZX81 like its own keyboard, the gamepad acts as a joystick for the classic games, and the mouse is read by the programs that support it. Each device is paired only once: the interface remembers it and reconnects by itself every time you switch it on.
+
+- The WiFi module is required: the Bluetooth is provided by its ESP32. Without the module, the commands are accepted but do nothing.
+
+- Only Bluetooth Low Energy (BLE) works: the ESP32-C3 has no classic Bluetooth. Examples that work: Logitech Pebble Keys 2 K380s, POP Keys and MX Keys keyboards, modern battery-powered BLE mice, the Amazon Luna controller and Xbox Wireless controllers with firmware 5.x or later. The original K380, PlayStation and Switch controllers, almost all 8BitDo devices and mice with their own 2.4 GHz USB receiver do not work. To find out whether a device is BLE, the nRF Connect phone app shows it with the HID service (0x1812).
+
+- One device of each type is stored (mouse, keyboard and gamepad) and all three can be connected at once; pairing another of the same type replaces the previous one.
+
+- With all three connected, the module is tight on memory and radio (WiFi and Bluetooth share the antenna): the module\'s web page works, but a little slower.
+
+- The keyboard and the gamepad are switched off from the factory: you have to pair them once.
+
+### 9.10.1 Pairing and commands
+
+1.  Put the device in pairing mode: on a mouse it is usually a button on the underside (the LED blinks); on Logitech keyboards, hold down for 3 seconds the key of an Easy-Switch channel; on the Luna controller, its pairing button.
+
+2.  Type LOAD \*MOUSE THEN NEW (or LOAD \*KEYB THEN NEW, or LOAD \*PAD THEN NEW). A 60-second pairing window opens.
+
+3.  Wait a couple of seconds and check the status with LOAD \*MOUSE (or \*KEYB, or \*PAD): it should say PAIRING \...S and, when it finds the device, CONNECTED.
+
+4.  If the keyboard asks for a passkey, LOAD \*KEYB shows PASSKEY 123456: type those six digits on the keyboard itself, followed by Enter, within 30 seconds. The passkey is the same in every attempt of that window.
+
+A new device is only accepted while the window is open, and only if it is in pairing mode and of the right type: a phone or your neighbour\'s mouse do not pair by themselves, and a keyboard does not enter as a mouse or vice versa. Once paired it is stored: when you switch on the ZX81, or when the device wakes up (by pressing a key or moving the gamepad), it reconnects by itself within a few seconds.
+
+All three commands accept the same orders (replace \*XXX with \*MOUSE, \*KEYB or \*PAD):
+
+| **Command** | **What it does** |
+|----------------------------------|--------------------------------------|
+| **LOAD \*XXX THEN NEW** | Pairs a new device (60 s window). It replaces the stored one: it forgets it, with its keys |
+| **LOAD \*XXX THEN RUN** | Connects now to the stored one (and enables it) |
+| **LOAD \*XXX THEN CLEAR** | Unpairs: forgets the stored device and its keys (only its own: the other two stay paired) |
+| **LOAD \*XXX THEN STOP or LOAD \*XXX STOP** | Disconnects it and it does not connect again until THEN RUN |
+| **LOAD \*XXX** | Shows the status on screen |
+| **LOAD \*XXX TO A\$** | Stores the status in the string variable A\$ (16 characters, padded with spaces) |
+
+The orders do not wait for the result: the WiFi module picks them up within half a second. To see what happened, wait a second and look at the status.
+
+**Statuses shown by the command:**
+
+| **Text** | **Meaning** |
+|------------------------|-----------------------------------------------|
+| **CONNECTED** | The device is connected |
+| **PAIRING 45S** | The pairing window is open (the seconds left) |
+| **PASSKEY 123456** | The keyboard is waiting for that passkey, which is typed on the keyboard itself |
+| **SEARCHING** | One is stored and is being looked for: switch it on, or bring it closer |
+| **DISABLED** | One is stored but it is stopped (THEN STOP); THEN RUN enables it again |
+| **NO MOUSE / NO KEYBOARD / NO GAMEPAD** | None is stored: pair one with THEN NEW |
+| **NO WIFI MODULE** | The WiFi module did not answer (switched off or not installed) |
+
+Example, waiting for the mouse to be ready before going on:
+
+10 LOAD \*MOUSE TO A\$
+
+20 IF A\$(TO 9)\<\>\"CONNECTED\" THEN GOTO 10
+
+30 PRINT \"MOUSE READY\"
+
+(A\$ is always 16 characters long; that is why only A\$(TO 9) is compared.)
+
+If it does not connect: check that the device is in pairing mode and has a battery (or that it is BLE: see above), and repeat THEN NEW. If the stored one does not answer, press a key or move the gamepad to wake it up and, if it stays at SEARCHING, THEN CLEAR and pair it again. After switching the device off and on, or if it goes out of range, it reconnects by itself in a few seconds.
+
+### 9.10.2 The mouse
+
+The programs that support it read its position and buttons; the program sees it as a 256 x 192 pixel cursor. With the examples in EXAMPLES/MOUSE:
+
+- MOUSETEST: a small drawing program in assembly. The left button draws, the right one erases and any key exits.
+
+- MOUSEBLE: a BASIC menu to pair, connect, forget, enable, stop and see the status.
+
+- SOLITARIO (13.8): the Klondike solitaire, played entirely with the mouse.
+
+- SCUMM (13.9): Maniac Mansion, Zak McKracken, Indiana Jones and Monkey Island use the mouse if it is connected, and the keyboard keeps working at the same time.
+
+How programs read it is described in Appendix N.
+
+### 9.10.3 The keyboard
+
+With a Bluetooth keyboard you type into the ZX81 as with its own keyboard, and its keys are added to those of the ZX81 keyboard and to those of the web page\'s virtual keyboard.
+
+**Two modes.** In text mode (the default, for typing BASIC) every key you press goes into a queue and is passed to the ZX81 one at a time (60 ms down and 40 ms up), because the ZX81 ROM does not accept two keys at once: this way no letters are lost when you type fast. In game mode the keyboard is passed as it is, with several keys at once (for games); each press lasts at least 40 ms. The mode is changed with LOAD \*KEYB TEXT and LOAD \*KEYB GAME, with Ctrl+Alt+Space, or from the web console. The mode is stored and kept when you power off.
+
+**Layout.** LOAD \*KEYB ES (the default) or LOAD \*KEYB US choose how the signs that are not letters or digits are translated: according to the Spanish or the English layout. It is stored in the WiFi module and kept when you power off.
+
+**Key translation:**
+
+- Letters, digits, Space and Enter (NEW LINE) go by position, as on a ZX81 keyboard. Shift = SHIFT, also with them: Shift+P is the quote (\"), Shift+1 is EDIT, Shift+2 is AND, Shift+Enter is FUNCTION and Shift+Space is £. In K mode, P gives PRINT, as on the machine.
+
+- The remaining PC signs (: ; ? / , ( ) \$ \" \< \> - + = \* .) go by character to their ZX81 combination, and \^ to the power sign (two asterisks). In the Spanish layout, \" \$ ( ) = / are on the digits on the PC: those keys give what the ZX81 has there (AND, TO\...), and those signs are typed in their ZX81 place (Shift+P, U, I, O, L, V) or, the slash /, on the numeric keypad.
+
+- Backspace and Delete = RUBOUT. The cursor keys = SHIFT+5, 6, 7 and 8 (in game mode, 5, 6, 7 and 8 without SHIFT, as games read them). Esc = BREAK (Space). F1 = EDIT, F2 = FUNCTION and F3 = GRAPHICS. With Ctrl, Alt or AltGr held down, in text mode the key types nothing.
+
+### 9.10.4 The gamepad
+
+**As keys** (the default; it is what the classic games use): the D-pad or the left stick (past half its travel) give the four directions and the buttons give keys. It is independent of the DB9 joystick, and with nothing configured:
+
+| **Gamepad**             | **Key**                      |
+|-------------------------|------------------------------|
+| **D-pad or left stick** | The directions of LOAD \*JOY |
+| **A and B**             | The fire key of LOAD \*JOY   |
+| **START (Menu)**        | NEW LINE                     |
+| **The rest**            | None                         |
+
+**LOAD \*PAD \"string\"** assigns a key to each position, separately from the DB9 joystick. One character per position, in this order: UP, DOWN, LEFT, RIGHT, A, B, X, Y, LB, RB, LT, RT, SELECT, START, L3, R3, HOME (up to 17; if the string is shorter, the rest does not change).
+
+- Each character is written as in LOAD \*JOY (letter, digit, full stop, \< = NEW LINE, \* = SHIFT); in addition, a space = the SPACE key.
+
+- The hyphen - = no key, and the equals sign = the same as LOAD \*JOY (its direction, or the fire key on a button).
+
+- LOAD \*PAD \"\" goes back to the defaults. More than 17 characters or an invalid one gives error B.
+
+- Example: LOAD \*PAD \"QAOPMM\--\<\" sets up Q, down A, left O, right P, A and B = M, X and Y none and LB = NEW LINE.
+
+**Buttons.** On the Amazon Luna controller: A, B, X, Y, LB, RB, LT and RT (analogue triggers); the circle button, to the left of the Luna button, is SELECT; Menu (≡) is START; clicking the sticks is L3 and R3; and the Luna button is HOME. The microphone button gives no key. Xbox Wireless controllers follow the same numbering (View = SELECT, Menu = START).
+
+New programs can read the buttons, the two sticks and the triggers directly (Appendix N).
+
+### 9.10.5 Web console and common problems
+
+From the WiFi module\'s web console (the /debug page), if you do not want to use BASIC:
+
+| **Order** | **What it does** |
+|-----------------------------|-------------------------------------------|
+| **esp ble** | Status of the three (and the free memory of the ESP32) |
+| **esp ble mouse, kbd or pad** | Status of one, with its history |
+| **esp ble mouse, kbd or pad pair \[s\]** | Pairs a new one (window of s seconds, from 10 to 300; 60 by default) |
+| **esp ble mouse, kbd or pad connect, forget, on or off** | Connect to the stored one, forget it, enable it or stop it (it is stored) |
+| **esp ble kbd text or game** | Keyboard mode |
+| **esp ble kbd layout es or us** | Keyboard layout (it is stored) |
+| **esp ble crash and esp ble sniff** | Diagnostics: last failure of the module\'s program and the BLE advertisements heard around |
+
+**Common problems:**
+
+- It does not appear when pairing (PAIRING to the end): the device is not in pairing mode, or it is not BLE.
+
+- The keyboard asks for a passkey and does not pair: it has to be typed on the keyboard itself, with Enter, in under 30 seconds; esp ble kbd gives the reason for the last failure.
+
+- Lost or repeated letters when typing fast: use text mode (LOAD \*KEYB TEXT).
+
+- A game does not respond to two keys at once: use game mode (Ctrl+Alt+Space).
+
 # 10. Sound
 
 The SD81 Booster incorporates an AY-3-8910/12 sound chip emulator, the same used by computers such as the ZX Spectrum 128K or Amstrad CPC. This allows playing music with up to three independent voices, plus noise and envelope effects.
 
 ## 10.1 PLAY Command --- Music with the AY chip
 
-The PLAY command allows playing music directly from BASIC using a text string that describes the notes, duration, tempo and other parameters. It supports up to three simultaneous voices.
+The PLAY command allows playing music directly from BASIC using a text string that describes the notes, duration, tempo and other parameters. It supports up to three simultaneous voices (AY channels A, B and C).
 
 **Basic syntax:**
 
@@ -1501,9 +1727,65 @@ Each string corresponds to one voice. Between one and three strings can be used 
 
 **Simple example --- melody in one voice:**
 
-> LOAD \*PLAY \"T120O45C5E5G9C\"
+> LOAD \*PLAY \"T120O4N5C5E5G9C\"
 
-This plays the notes C, E, G, and C (C major chord) at 120 beats per minute in octave 4.
+This plays the notes C, E, G, and C (C major chord) at 120 beats per minute in octave 4 (the N separates the octave number from the duration number).
+
+### Notes
+
+Notes are written with the letters C D E F G A B. They can be modified with:
+
+- = before the note: raises it a semitone (sharp). Example: =F is F sharp.
+
+- \$ before the note: lowers it a semitone (flat). Example: \$E is E flat.
+
+- Sharps and flats do not cross into the neighbouring octave: =B sounds like B, and \$C like C.
+
+- Letter in normal video: plays the note in the current octave.
+
+- Letter in inverse video (SHIFT + 9 over the letter): plays the same note one octave higher, without changing the active octave. It is the equivalent of upper case on the ZX Spectrum.
+
+- £ (SHIFT + SPACE): a rest (silence).
+
+### Duration
+
+A number from 1 to 12 before a note sets its duration from that point on. If none is given, the duration is 4 (dotted quaver). Values 10, 11 and 12 (triplets) apply only to the next three notes; the previous duration then returns.
+
+| **Value** | **Name**   | **Duration at 60 bpm** |
+|-----------|------------|------------------------|
+| **1**     | Semiquaver | 0.25 s                 |
+| **3**     | Quaver     | 0.5 s                  |
+| **5**     | Crotchet   | 1 s                    |
+| **7**     | Minim      | 2 s                    |
+| **9**     | Semibreve  | 4 s                    |
+
+### Tempo
+
+T\<number\> sets the tempo in beats per minute (bpm), between 60 and 240. The default is 120. The change applies to all three voices, whichever string it is written in.
+
+> LOAD \*PLAY \"T180N5C5E5G\"
+
+### Octave
+
+O\<number\> selects the octave, from 0 (very low) to 8 (very high). The default octave is 4.
+
+> LOAD \*PLAY \"O3N5CO4N5CO5N5C\"
+
+### Repeats
+
+- ( \... ) repeats a section one more time.
+
+- ) without a matching ( repeats the whole string indefinitely.
+
+- H stops the PLAY command even if some voices are looping forever.
+
+> LOAD \*PLAY \"(5C5E5G)H\",\"3C)\"
+
+The second voice, which ends in ), repeats forever until the H in the first one stops everything. Warning: a string containing only ), with no note at all, hangs the interface.
+
+### Volume effects (envelope)
+
+W\<number\> (0 to 15) turns on the AY envelope with that shape for the channel (see the table in Appendix A), and U turns it off: the channel goes back to the volume set with V. X\<number\> sets the envelope speed (0--65535; the higher the value, the slower).
 
 | **ℹ** | *For a complete description of all parameters, including envelope effects and noise mode, see Appendix A of this manual.* |
 |------|------------------------------------------------------------------|
@@ -1735,7 +2017,7 @@ The SD81 Booster allows booting with a different ROM than the standard ZX81 ROM 
 
 8.  Hold down the number corresponding to the desired ROM file while powering on the ZX81.
 
-9.  Release the key once the computer has booted.
+9.  Release the key: the alternative ROM is loaded as soon as you let go.
 
 | **💡** | *This feature is very useful for testing alternative or modified ROMs without reprogramming any chip. The standard ZX81 ROM always loads if no key is pressed during boot.* |
 |------|------------------------------------------------------------------|
@@ -1758,7 +2040,7 @@ By default, the ZX81 has 64 characters defined by the ROM. The SD81 Booster allo
 
 This mode only works in Superfast text mode. It extends the set to 256 characters, all redefinable, in the memory area between addresses 14336 and 16383 (3800h--3FFFh) --- twice the space of 128-character mode, aligned to 2K instead of 1K. As with 128C, the whole block is preloaded with the ROM character set at boot, so enabling the mode without having redefined anything does not change what is shown on screen. Activating \"128C\" or \"64C\" disables \"256C\".
 
-With 256-character mode active, the Chroma mode 0 colour table (indexed by character code) also grows from 1K to 2K (14336--14463, \$C000-\$C7FF), so each of the 256 codes gets its own colour entry. Mode 1 (attribute file) is unaffected \-- it is indexed by screen position and already works the same with 128 or 256 characters.
+With 256-character mode active, the Chroma mode 0 colour table (indexed by character code) also grows from 1K to 2K (\$C000-\$C7FF, 49152--51199), so each of the 256 codes gets its own colour entry. Mode 1 (attribute file) is unaffected \-- it is indexed by screen position and already works the same with 128 or 256 characters.
 
 | **ℹ** | *In 128-character mode, the upper 64 characters are automatically shown in inverse video by the hardware. To display them in normal video you must store the inverted graphic in the corresponding position.* |
 |------|------------------------------------------------------------------|
@@ -1769,7 +2051,7 @@ If you need to restore the original character set after modifying it:
 >
 > LOAD \*LDIR 7680,15872,512
 
-| **ℹ** | *Activating 128-character mode is incompatible with the HRG internal character generator (see section 10.6). Both modes cannot be active simultaneously.* |
+| **ℹ** | *Activating 128-character mode is incompatible with the HRG internal character generator. Both modes cannot be active simultaneously.* |
 |------|------------------------------------------------------------------|
 
 ### Example: Spectrum-style start screen
@@ -1797,15 +2079,15 @@ The following program illustrates the use of 128-character mode to load an alter
 
 - Line 5: activates 128-character mode.
 
-- Line 20: loads the file SPEC-81-128.BIN from the SD at address 15360 (3C00h), the user-definable character area. This file contains the ZX Spectrum character set.
+- Line 20: loads the file SPEC-81-128.BIN from the SD at address 15360 (3C00h), the user-definable character area. This file contains the ZX Spectrum character set. It is not on the SD card: it is in EXAMPLES/P of the repository (spec-81-128.bin) and has to be copied.
 
 - Line 30: clears the screen.
 
-- Line 35: activates Superfast mode (POKE 16418,0) to free the CPU from video control.
+- Line 35: sets the system variable DF_SZ (address 16418), the number of lines of the lower part of the screen, to 0, so that the last two lines can be written.
 
 - Line 40: prints on line 23 the Spectrum copyright message, using CHR\$ 8 as the © symbol and the signature words in inverse video.
 
-- Line 45: restores standard video mode (POKE 16418,2).
+- Line 45: leaves 2 lines in the lower part again.
 
 - Line 50: waits indefinitely for any key press.
 
@@ -2044,12 +2326,6 @@ Visually compares the refresh speed in standard ZX81 SLOW mode versus the SD81 B
 >
 > 40 GOTO 40
 >
-> 75 POKE 1024,2
->
-> 76 POKE 1024,3
->
-> 77 POKE 1024,4
->
 > 1000 PRINT \"\[CHR\$ 0\]123456789ABCDEFGHIJKLMNOPQRSTUV\";
 >
 > 1010 FOR N=1 TO 22
@@ -2061,29 +2337,17 @@ Visually compares the refresh speed in standard ZX81 SLOW mode versus the SD81 B
 > 1040 PRINT \"0123456789ABCDEFGHIJKLMNOQRSTUV\[CHR\$ 0\]\";
 >
 > 1050 RETURN
->
-> 2000 PRINT \"\[CHR\$ 0\]123456789ABCDEFGHIJKLMNOPQRSTUV\";
->
-> 2010 FOR N=1 TO 22
->
-> 2020 PRINT \"0123456789ABCDEFGHIJKLMNOPQRSTUV\";
->
-> 2030 NEXT N
->
-> 2040 PRINT \"0123456789ABCDEFGHIJKLMNOQRSTUV\[CHR\$ 0\]\";
->
-> 2050 RETURN
 
-| **ℹ** | *\[CHR\$ 0\] in lines 1000, 1040, 2000 and 2040 represents character 0 in inverse video as seen in the original listing.* |
+| **ℹ** | *\[CHR\$ 0\] in lines 1000 and 1040 represents character 0 in inverse video as seen in the original listing.* |
 |------|------------------------------------------------------------------|
 
 The program first shows a full screen of text in standard ZX81 SLOW mode, where the CPU dedicates time to video refresh. Then it activates Superfast mode (POKE 2045,170) and repeats the same screen fill with FAST, showing the speed difference.
 
 ## 13.5 Spectrum Image Loading
 
-Loads a Spectrum format image (.SCR) from the /SCR/ folder on the SD and displays it using the interface\'s HiRes Spectrum mode:
+Loads a Spectrum format image (.SCR) from the /SD81/SCR/ folder on the SD and displays it using the interface\'s HiRes Spectrum mode:
 
-> 5 LOAD \*CD \"/SCR\"
+> 5 LOAD \*CD \"/SD81/SCR\"
 >
 > 15 LET HFILE=32768
 >
@@ -2095,7 +2359,7 @@ Loads a Spectrum format image (.SCR) from the /SCR/ folder on the SD and display
 >
 > 40 LOAD \*OUT 251,6
 >
-> 50 LOAD FAST \"Z.SCR\" CODE HFILE
+> 50 LOAD FAST \"GHOST-KART-2.SCR\" CODE HFILE
 >
 > 190 IF INKEY\$=\"\" THEN GOTO 15
 >
@@ -2105,7 +2369,7 @@ Loads a Spectrum format image (.SCR) from the /SCR/ folder on the SD and display
 
 **Line by line explanation:**
 
-- Line 5: changes to the /SCR directory on the SD.
+- Line 5: changes to the /SD81/SCR directory on the SD.
 
 - Line 15: defines HFILE=32768 (8000h), start of block 4.
 
@@ -2115,9 +2379,9 @@ Loads a Spectrum format image (.SCR) from the /SCR/ folder on the SD and display
 
 - Lines 30-40: configures border colour registers via the interface output port.
 
-- Line 50: loads the file Z.SCR at address HFILE (32768).
+- Line 50: loads the file GHOST-KART-2.SCR at address HFILE (32768).
 
-- Line 190: waits for any key press; on press returns to line 15 to reload.
+- Line 190: while no key is pressed, it goes back to line 15 and reloads the image; when one is pressed, it carries on to line 200.
 
 - Line 200: deactivates Superfast mode.
 
@@ -2147,6 +2411,243 @@ Switching modes clears the screen (equivalent to CLS): the previous mode's scree
 
 TAB and PLOT work in all three modes, like the rest of the printing commands (PRINT, PRINT AT, CLS, SCROLL). In 70 and 80 columns, a TAB beyond the line width gives error B instead of wrapping round as in 32 columns. PLOT and UNPLOT accept X from 0 to 139 in 70 columns and from 0 to 159 in 80.
 
+## 13.7 ESTELA: a 256-colour shoot-\'em-up
+
+ESTELA is a vertical shoot-\'em-up made to show what the 160x100 256-colour mode (Appendix F) can do. There are five levels with tile backgrounds, and the background scrolls down with the FPGA\'s ring scroll. The ships are format B sprites and the music is VGM. The sound effects go through the interface\'s AY chips.
+
+![](media/image10.png){width="3.0in" height="2.25in"} ![](media/image11.png){width="3.0in" height="2.25in"}
+
+*ESTELA: the title and a game in the first level*
+
+### Installation and loading
+
+ESTELA is in Software.zip, in the folder SD81/GAMES/ESTELA. Copy the whole folder to the SD and load ESTELA.B81. This loader reads ESTELA.BIN and the rest of the files in the same folder, so they all have to be together:
+
+| **File** | **What it is** |
+|-----------------------------|-------------------------------------------|
+| **ESTELA.B81, ESTELA.BIN** | The BASIC loader and the game |
+| **HOJA.BIN** | The ship graphics (sprites) |
+| **NIVEL1.I16 \... NIVEL5.I16** | The background of each level (.I16 image with the tiles and their palette) |
+| **NIVEL1.MAP \... NIVEL5.MAP** | The map and the waves of each level |
+| **TITULO.I16** | The title screen (optional: without it, the game starts straight away) |
+| **NIVEL1.VGM \... NIVEL5.VGM, TITULO.VGM, JEFE.VGM, FINAL.VGM, GAMEOVER.VGM** | The music (all optional) |
+| **ESTELA.REC** | The high score; the game itself creates it the first time you beat it |
+
+You need FPGA 1.7 or later (the one of firmware version 1.8). The EightyOne emulator does not yet have the ring scroll of the 160-pixel modes, so there the background does not move properly: the game is meant for the real hardware.
+
+### The title
+
+If TITULO.I16 is present, the game starts at the title, with the high score below and the music TITULO.VGM. SPACE starts the game, X returns to BASIC and M turns the music off or on.
+
+### Keys
+
+| **Key** | **Action** |
+|-----------------|-------------------------------------------------------|
+| **O P Q A** | Move the ship (left, right, up, down) |
+| **SPACE** | Fire; if you hold it down, it fires by itself |
+| **B** | Drop a bomb (if you carry any) |
+| **M** | Music on / off (it also works at the title; it lasts until you leave the game) |
+| **R** | Restart the current level, with 3 lives and the score at 0 |
+| **S** | Scroll speed: the level\'s, half, double, stopped and then the level\'s again. The border colour shows which one is set: green, cyan, yellow or red |
+| **I** | Infinite lives on / off, for practice (the border turns bright) |
+| **X** | Exit to BASIC |
+
+With the DB9 joystick there is nothing to set up: the factory assignment (LOAD \*JOY \"QAOP \", see 9.6) already moves the ship and fires.
+
+### How to play
+
+- **Lives and score.** You start with 3 lives. Each enemy shot down gives 10 to 60 points, depending on the type. So that it does not cover the scenery, the score only appears at the top for a moment: when you lose a life, when you pick up a power-up and at the end of the level. At that moment the lives and bombs you have left also appear. After losing a life, the ship blinks for a while and cannot be shot down.
+
+- **Power-ups.** Now and then a power-up comes down; fly over it to pick it up. The weapon gives double fire until you lose a life. The shield stops you from being shot down for about 5 seconds. The bomb is kept to use with B (you can carry up to two): when you drop it, the screen shakes, all the enemies in view explode (and give their points) and the boss loses 10 hits of life. A bomb never finishes off the boss on its own.
+
+- **The boss.** At the end of each level the WARNING message blinks and the boss comes in, with the music JEFE.VGM. The boss goes from side to side and fires bursts. In the first level it takes 40 hits, and each level takes more. When you bring it down you score 1,000 points and WELL DONE appears.
+
+- **Levels.** When each level begins its number appears for a couple of seconds and, after the boss, the next one is loaded (while it loads, the screen stays still for a moment). You keep the score and the lives, but the weapon and the bombs are lost. When you beat the boss of level 5, FINAL.VGM plays with a long WELL DONE, of almost a minute. Then the game goes back to level 1 with one more round of difficulty: the enemies fire more often and the boss takes more hits and fires faster. There are two extra rounds at most.
+
+- **End of the game.** With no lives left, GAME OVER appears and GAMEOVER.VGM plays. After about 2 seconds, SPACE starts another game from level 1, with the initial difficulty.
+
+- **High score.** If at the end of the game you have beaten the high score, the game stores it in ESTELA.REC, in the game\'s folder. To reset it, delete that file.
+
+### The music
+
+All of it is optional. If the music of a level is missing, that of level 1 plays. If the boss or the ending music is missing, the level\'s music goes on. If the title or game over music is missing, nothing plays. You can use your own music by copying VGM files of the AY chip (Appendix G) with those names.
+
+### If it does not start
+
+If a file is missing or wrong, the game returns to BASIC and prints ERROR DE CARGA n:
+
+| **n** | **What happens**                  |
+|-------|-----------------------------------|
+| **1** | NIVEL1.I16 is missing             |
+| **2** | NIVEL1.I16 is not an .I16 image   |
+| **3** | NIVEL1.MAP is missing             |
+| **4** | NIVEL1.MAP is not an ESTELA level |
+| **5** | The level takes more than 6 KB    |
+| **6** | The level is malformed            |
+| **7** | HOJA.BIN is missing               |
+
+If in the middle of a game the loading of a level after level 1 fails (because it is missing or wrong), the game does not stop: it goes back to level 1 with one more round of difficulty. It only returns to BASIC with the error if it cannot load level 1 either.
+
+### For programmers
+
+The sources are in EXAMPLES/ESTELA: estela.asm is the game, assembled with pasmo (compila.bat), and the tools/ folder has the PC tools, in Python, that generate the levels, the sprite sheet and the title from PNG and text files (make.py generates everything; tools/README.md explains the formats, and map2bin.py \--check checks that a level does not put more enemies on a line than the sprite engine can draw).
+
+It is a good example of the 256-colour mode, for several reasons: the palette with colour cycling (water, lava, lights), the ring scroll written on every VSYNC, the 64 format B sprites with the sheet in block 3 and the 16-colour palette, the level map in an SRAM page mapped into block 1, and the SD files read and written with the MCU commands (15.5).
+
+## 13.8 SOLITARIO: Klondike with a mouse
+
+SOLITARIO is the Klondike solitaire (draw 1 or 3 cards), in the native HiRes mode of Superfast (POKE 2045,171) with Chroma81 in mode 0, which gives one colour attribute per line byte: that way red and black cards can overlap at any height with no colour clash. It is played entirely with the Bluetooth mouse (9.10), dragging the cards with sprites; the keyboard only has N, D and Q as a backup. It needs the WiFi module for the mouse and a ROM without LOAD \*ROMLOCK (it uses the sprites, POKE 2100-2131).
+
+![](media/image12.png){width="3.6in" height="2.7in"}
+
+*SOLITARIO after drawing twice from the stock*
+
+**Installation.** It is in the folder SD81/GAMES/SOLITARIO: copy SOLITARIO.B81 and SOLITARIO.BIN, together, to the SD and load SOLITARIO.B81.
+
+**How to play:**
+
+- **Dragging.** Hold down the left button on a face-up card of the tableau (it takes along the ones on top of it), on the top card of the waste pile or on one in a foundation, and release it where you want it. If the move is legal, it stays there; if not, the card slides back to its place. A click without moving (less than 3 pixels) does not count as a drag.
+
+- **Double click or right click** on the top card of a column or of the waste pile: it sends it straight to the foundation if it fits.
+
+- **Click on the stock:** it draws 1 or 3 cards, depending on the mode, to the waste pile. With the stock empty, a click recycles the whole waste pile, with no limit on the number of passes.
+
+- **Face-down cards** turn over by themselves when nothing is left on top of them.
+
+- **The rules** are the usual ones: on the tableau you build down one at a time alternating colours (an empty column only takes a King), and on the foundations you build up from the Ace to the King in the same suit (you can move a card from a foundation back to the tableau).
+
+- **Auto-complete.** As soon as the stock and the waste pile are empty and the whole tableau is face up, the game sends the cards to the foundations by itself, one after another.
+
+- **Victory.** When the tableau is empty, the cards jump from the foundations, fall with gravity and bounce leaving a trail of colour. A click or any key deals a new game, without waiting for the animation to end.
+
+**Status bar.** At the bottom appear the score, the time (mm:ss) and three buttons with a click area: NEW (new game), D3 or D1 (switches the draw from 1 to 3 cards or back, and deals) and QUIT (exits to BASIC). The same actions are on the keyboard: N, D and Q.
+
+**Score and time** (as in Windows):
+
+| **Move**                                  | **Points**                    |
+|-------------------------------------------|-----------------------------|
+| **Waste pile to tableau**                 | +5                            |
+| **Waste pile or tableau to a foundation** | +10                           |
+| **Turning a card over**                   | +5                            |
+| **From a foundation to the tableau**      | -15                           |
+| **Recycling the waste pile**              | -100 (draw 1) or -20 (draw 3) |
+| **Every 10 seconds**                      | -2                            |
+
+The score never goes below 0 or above 9999. The clock starts with the first move or the first click on the stock. There is no undo.
+
+## 13.9 SCUMM: Maniac Mansion, Zak McKracken, Indiana Jones and Monkey Island
+
+The SD81 Booster can run LucasArts graphic adventures with a SCUMM interpreter written for the Z80: Maniac Mansion and Zak McKracken (SCUMM v2), Indiana Jones and the Last Crusade (v3) and Monkey Island (v4). The game data belongs to its owners and is not distributed: it is converted on the PC, from the original files of each game, with the tools in the project\'s SCUMM folder (each engine version has its own folder with its interpreter and its converter). They need an FPGA with extra sprites (version 1.8 or later), with the scroll row mask (POKE 2091-2093), and a ROM without LOAD \*ROMLOCK. The Bluetooth mouse (9.10) is optional: without it you play with the keyboard.
+
+![](media/image13.png){width="3.0in" height="2.25in"} ![](media/image14.png){width="3.0in" height="2.25in"}
+
+*Maniac Mansion (choosing the kids) and Zak McKracken*
+
+**How to start it.** Change to the game\'s folder (LOAD \*CD, 8.2) and type on a single line (here, for Zak; the others are MANIAC.B81, INDY3.B81 and MONKEY.B81):
+
+LOAD FAST \"ZAK.B81\" THEN GOTO 1
+
+You can also open the .B81 directly from the file explorer (Appendix J). Do not load it with one command to start it later with RUN or GOTO 1: it gives error 4/10, because the loader needs the BASIC screen (D-file) to be still collapsed and by then it has been expanded. In Maniac Mansion, Zak and Indiana Jones, the SCUMM.BIN interpreter goes in the folder above (SCUMM/V2 for the first two, SCUMM/V3 for Indiana Jones); in Monkey Island, in the game\'s folder.
+
+**Keyboard (Maniac Mansion and Zak McKracken):**
+
+| **Key** | **Action** |
+|---------------------|--------------------------------------------------|
+| **Q A O P** | Move the cursor |
+| **SPACE or M** | Click |
+| **Digits** | Those of the phrases and verbs that use them; 9 is ESC |
+| **X** | Exit |
+| **T** | Text up / down (see below) |
+| **B or . (full stop)** | Skip the message on screen; B also acts as ESC (or right click) if there is a cutscene that can be skipped |
+| **U and J** | Scroll the inventory up and down, two at a time |
+| **I, K and L** | Pick up the object in the 1st, 3rd and 4th inventory slot (the 2nd has no key) |
+| **SHIFT+J and SHIFT+K** | Lower and raise the text speed, from 0 to 9 (6 by default; it is lost on reset) |
+
+**Text up or down.** By default the messages (for example, Zak\'s television one) appear at the bottom and cover the inventory while they are on screen. With T they move to a fixed band of 4 rows at the top, and the inventory and the sentence stay free to use an object while you read. While it lasts, the picture loses its top 4 rows (they are cropped, not shifted) and a click in that band counts as a click on the scene. Pressing T again returns the text to the bottom. The choice is not stored in saved games or across a reset.
+
+**With the mouse.** If LOAD \*MOUSE says CONNECTED, the mouse moves the cursor, the left button is the click (verbs, sentence, inventory and scene) and the right one, on the scene, cancels the sentence and walks. The keyboard keeps working at the same time.
+
+**Maniac Mansion and Zak: colour.** At start-up, SCUMM loads the 16-colour palette (Appendix F) with the usual Chroma81 colours, except number 6, which changes from yellow to brown (the EGA one), so that brown backgrounds do not come out olive green. It needs the FPGA with the 16-colour palette; without it, brown comes out yellow and there is no other change.
+
+**Characters and exiting.** The characters are drawn at their original size. With three large characters on screen, the one that does not fit whole may not be drawn (the limit is 78 sprites and 12 per line). The extra sprites use ZX81 system memory, so when you exit SCUMM after using them the computer restarts instead of returning to BASIC.
+
+**Saved games.** They are saved in the game\'s folder, as SAVE01.SAV, SAVE02.SAV\... Updating the program, or reconverting the graphics, the palette, the costumes or the sounds, does not invalidate them; they only expire (loading gives an error and you have to start again) when the game or the format of what is saved changes.
+
+**Indiana Jones and the Last Crusade (v3).** The EGA version, complete. The mouse moves the cursor, the left button is the click and the right one is ESC (skip the cutscene). The keyboard keeps working at the same time:
+
+| **Key** | **Action** |
+|---------------------|--------------------------------------------------|
+| **SHIFT+5, 6, 7 and 8** | Move the cursor: left, down, up and right |
+| **ENTER** | Click |
+| **Letters** | The verb that has that key in the original game (X is Look) |
+| **Digits** | The numeric keypad of the PC, used in the fights |
+| **SPACE** | Pause |
+| **SHIFT+SPACE** | ESC (skip the cutscene) |
+| **SHIFT+S** | Save and load (the F5 of the game); SHIFT+0 deletes while typing the name |
+| **SHIFT+R** | Restart the game |
+| **SHIFT+X** | Exit |
+
+Games are saved in the game\'s folder (SAVE01.SAV, SAVE02.SAV\...). The IQ score accumulated across games is not kept. The code-wheel copy protection is skipped automatically.
+
+![](media/image24.png){width="4.0in" height="3.0in"}
+
+*Indiana Jones and the Last Crusade: the college gym*
+
+**Monkey Island (v4).** The mouse is the main controller: pressing both buttons at once skips the scene (ESC, as in ScummVM) and the right one is just the game\'s normal right click. The interface (verbs, sentence and inventory) uses the game\'s proportional font and follows the 256-pixel moving window. SHIFT+S opens the save and load menu (the F5 of ScummVM; it does nothing in the scenes where the game disables it, such as some in the introduction): the game stops and a box appears with Save, Load and Play (Q and A, or SHIFT+7 and SHIFT+6, to move; ENTER; S, L and P directly; SHIFT+SPACE or the right button to go back). Save and Load show 31 slots in pages of 8 (SHIFT+5 and SHIFT+8 change page) with the name of each game. In Save you type the name of the highlighted slot (letters, digits, space and full stop; SHIFT+0 deletes; up to 24 characters) and ENTER, or the OK button, saves; in Load you choose and ENTER, or OK, loads. With the mouse you click the rows and the Prev, Next, OK and Cancel buttons. The files are SAVE01.SAV to SAVE31.SAV, in the game\'s folder; you cannot save in room 0. The menu texts are in English, like the game\'s.
+
+![](media/image15.png){width="3.0in" height="2.25in"} ![](media/image16.png){width="3.0in" height="2.25in"}
+
+*Monkey Island: a dialogue and the load menu*
+
+## 13.10 AGI: the Sierra adventures
+
+The SD81 Booster also runs the Sierra adventures made with AGI version 2, with an interpreter written for the Z80 that draws them in the 160x200 16-colour mode (Appendix F), so it needs an FPGA that has that mode. These games have been tested:
+
+| **Game**                                    | **Folder** |
+|---------------------------------------------|------------|
+| **Space Quest I**                           | SQ1        |
+| **Space Quest II**                          | SQ2        |
+| **King\'s Quest I**                         | KQ1        |
+| **King\'s Quest II**                        | KQ2        |
+| **Police Quest I**                          | PQ1        |
+| **Leisure Suit Larry I**                    | LARRY1     |
+| **The Black Cauldron (PC 2.00, AGI 2.439)** | BC         |
+
+AGI version 3 games are not supported yet (for example, The Black Cauldron 2.10 from 1988).
+
+![](media/image25.png){width="4.0in" height="3.0in"}
+
+*King\'s Quest I: in front of the castle*
+
+**How to prepare a game.** The games are not distributed: they are converted on the PC from your own original copy (files LOGDIR, PICDIR, VIEWDIR, SNDDIR, VOL.0, VOL.1\..., WORDS.TOK and OBJECT) with the SD81 Booster converters package, which needs Python 3.8 or later. Put the files in a folder with the name in the table, because the converter applies settings specific to each title, and run from the package folder:
+
+python convert.py agi C:\\games\\SQ2
+
+Copy the AGI folder that appears in OUT to the root of the SD card.
+
+**How to start it.** Change to the game\'s folder and load the program (or open it from the file explorer):
+
+LOAD \*CD \"/AGI/V2G4/SQ2\"
+
+LOAD FAST \"AGIVM.B81\" THEN GOTO 1
+
+**Keyboard (the mouse is not used):**
+
+| **Key** | **Action** |
+|---------------------|--------------------------------------------------|
+| **5, 6, 7 and 8** | Move the character: left, down, up and right (they combine into diagonals) |
+| **Letters, space and full stop** | Type the commands; ENTER sends them |
+| **9** | Menus (ESC) |
+| **0** | Delete the last character |
+| **1** | Clear the typed line |
+| **4** | Repeat the last command |
+| **2 and 3** | Save and restore a game |
+| **ENTER+6, 7, 8 or 9** | F4, F6, F8 and F10, used by some games |
+| **SHIFT+key** | Capitals and digits |
+| **ENTER+key** | Symbols |
+
+The help screen of each game (menu, Help) explains its keys and includes the symbol table. Games are saved in the SAV subfolder of the game.
+
 # 14. Error Codes
 
 When an error occurs, the ZX81 displays a code at the bottom of the screen followed by the line number where it occurred. The error codes related to the SD81 Booster are:
@@ -2155,17 +2656,21 @@ When an error occurs, the ZX81 displays a code at the bottom of the screen follo
 |--------|----------------------------------------------------------------|
 | **A** | Invalid argument (incorrect filename, parameter out of range, or hexadecimal string with incorrect length in \*PEG or \*HEX). |
 | **D** | The user pressed BREAK to interrupt an operation (e.g. during a directory listing). |
-| **G** | File not found on the SD card. |
-| **H** | Error accessing the SD card. Check it is correctly inserted and formatted in FAT32. |
-| **I** | I/O error on the SD card during a read or write operation. |
-| **J** | Disk full: not enough space on the SD card to save the file. |
-| **K** | File or directory already exists with that name. |
-| **L** | File name that is too long or with characters that are not allowed. |
-| **M** | The directory is not empty (when trying to delete with \*RD). |
-| **N** | Permission denied or write-protected file. |
+| **G** | File or folder not found on the SD card. |
+| **H** | The path is not a folder (for example, LOAD \*CD on a file). |
+| **I** | The operation could not be done: it could not create, delete or rename (for example, \*RD on a folder that is not empty). |
+| **J** | A file or folder with that name already exists (when creating a folder, or moving or renaming). |
+| **K** | File too large. |
+| **L** | The destination file could not be created when copying. |
+| **M** | Write error (for example, with the card full). |
+| **N** | The file could only be read in part. |
 | **P** | Could not load: a .B81 file with errors (details with LOAD THEN PRINT \"\*B81ERR\"), or a .Z81 snapshot without the debugger (/SYS/DEBUG.BIN is missing), with the debugger stopped, or with a snapshot in progress. |
+| **Q** | The file is not a valid VGM. |
+| **R** | No VGM is open (STOP, PAUSE or CONT without a file loaded). |
+| **S** | Operation not allowed inside a .T81 file. |
+| **T** | Invalid LOAD \*JOY string. |
 
-| **💡** | *If you get error H repeatedly, remove the SD card, check it is formatted as FAT32, and reinsert it. If the error persists, try a different card.* |
+| **💡** | *If the card keeps giving errors, remove it, check that it is formatted as FAT32 and insert it again. If the error persists, try another card.* |
 |------|------------------------------------------------------------------|
 
 # 15. For Programmers
@@ -2298,6 +2803,8 @@ To access all 64 pages of full mode (512 KB), use the OUT (C),r instruction with
 
 The change between simple and full mode is done via an MCU command (FULLPAGING and HALFPAGING commands, see section 15.5).
 
+On top of the mapper, the FPGA can add to the page a different offset depending on the type of Z80 access (code, read, write or stack): these are the segments CS, DS, ES and SS, described in Appendix O.
+
 ## 15.4 Debug Console (USB-C Port)
 
 The USB-C port on the interface also works as a serial debug port. When connected to a computer, the operating system detects a virtual serial port associated with the CH340G chip. On some systems the CH340 drivers may need to be installed.
@@ -2336,6 +2843,8 @@ Commands are sent to the MCU by writing their code to data port A7h, following t
 | **6**    | Could not create destination file                |
 | **7**    | Write error                                      |
 | **8**    | Partial read error                               |
+| **10**   | Error in a .B81 file or in a .Z81 snapshot       |
+| **11**   | The file is not a valid VGM                      |
 | **12**   | No VGM file open                                 |
 | **13**   | Operation not permitted in T81 directory         |
 | **14**   | Invalid joystick parameter                       |
@@ -2382,6 +2891,8 @@ Commands are sent to the MCU by writing their code to data port A7h, following t
 | 72 | F_CREATE_ZX81 | Handle(0..3)+name in ZX81 | 1B: status | Same as F_CREATE, with the name in ZX81 encoding. |
 | 75 | LOAD_Z81 | String: name | Status (1B) + IM (1B) | LOAD \*Z81 (see 7.7), through the debugger monitor (Appendix L). The MCU reads the whole file before answering: Status 0 = the ROM fires the trap and the MCU loads everything when it stops; 1 no such file, 2 no \[MEMORY\], 3 malformed file, 10 not possible now (no /SYS/DEBUG.BIN, debugger stopped or snapshot in progress). IM is the snapshot\'s interrupt mode. Up to 1.6 command 70 was a loader of its own, without the monitor; it has been removed. |
 | 76 | F_OPEN_IMG | Length + name in ASCII + 1B: placement (0 stretch, 1 keep proportions, 2 crop) | 1B: handle (0..3), \$FF does not exist, \$FE invalid BMP, \$FD out of memory, \$FC no free handle | Converts a .BMP or a JPG and offers it as a 160x100 256-colour .I16 (Appendix F), read and closed like an ordinary file. Only one at a time; it takes a few seconds. The reason for \$FE is left in /MAN/BMPERR.TXT. |
+| 77 | MOUSE | 1B: op, plus the op\'s data (table in Appendix N) | Depends on the op (Appendix N) | Reads the Bluetooth mouse (op 0), centres it (1), sets its range and sensitivity (2), gives pairing orders to the module (3), reads its status (4) and its text (5). Equivalent to LOAD \*MOUSE and what the ROM uses. Appendix N. |
+| 78 | BTDEV | 1B: op, plus the op\'s data (table in Appendix N) | Depends on the op (Appendix N) | Bluetooth keyboard and gamepad: reads the gamepad (op 0), assigns keys to its buttons (1 and 7, and 10 reads them), enables the gamepad pressing keys (2), gives pairing orders and reads status and text of the mouse, keyboard or gamepad (3 to 5), sets the keyboard mode (6) and layout (8) and reads the joystick keys (9). Equivalent to LOAD \*KEYB, LOAD \*PAD and LOAD \*JOY. Appendix N. |
 
 ### Hardware control commands
 
@@ -2389,7 +2900,7 @@ Commands are sent to the MCU by writing their code to data port A7h, following t
 |------|-------------|------------|------------|-------------------------------|
 | **19** | **ENABLE_MC45** | **---** | **---** | **Activates MC45 mode (machine code in blocks 4 and 5).** |
 | 20 | DISABLE_MC45 | --- | --- | Deactivates MC45 mode. |
-| 21 | JOY | String: 5 bytes of ZX81 keys | Status | Configures the joystick mapping: left, right, up, down, fire. |
+| 21 | JOY | String: 5 bytes of ZX81 keys | Status | Configures the joystick mapping: up, down, left, right, fire. |
 | 27 | SEL_128CHARS | --- | --- | Activates 128-character mode. Equivalent to LOAD \*128C. |
 | 28 | SEL_64CHARS | --- | --- | Activates standard 64-character mode. Equivalent to LOAD \*64C. |
 | 29 | FULLPAGING | --- | --- | Activates full paging mode (512 KB, 64 pages). |
@@ -2408,7 +2919,7 @@ Codes 22, 39, 51 and 70 do nothing (they are reserved) and 46 and 47 are disable
 
 | **Code** | **Name** | **Parameters** | **Response** | **Description** |
 |------|-----------|---------------|---------|---------------------------------|
-| **22** | **BINARY_SAY** | **String: allophone bytes** | **Status** | **Plays allophones in binary format. Synchronous (blocks until finished).** |
+| **22** | **BINARY_SAY** | **---** | **---** | **Reserved: does nothing.** |
 | 23 | SAY | String: ASCII text | Status | Converts text to phonemes and plays it. With \* as first character: background. Equivalent to LOAD \*SAY. |
 
 ### AY / sound commands
@@ -2424,9 +2935,9 @@ Codes 22, 39, 51 and 70 do nothing (they are reserved) and 46 and 47 are disable
 | **Code** | **Name** | **Parameters** | **Response** | **Description** |
 |------|-----------|--------------|---------|----------------------------------|
 | **34** | **PLAY_VGM** | **String: filename** | **Status** | **Opens and starts playing a VGM file in background. Adds .vgm if no extension.** |
-| 35 | STOP_VGM | --- | --- | Stops VGM playback and resets the AY emulator. |
-| 36 | PAUSE_VGM | --- | --- | Pauses VGM playback. |
-| 37 | CONT_VGM | --- | --- | Resumes paused VGM playback. |
+| 35 | STOP_VGM | --- | Status | Stops VGM playback and resets the AY emulator. Returns 12 if no VGM is open. |
+| 36 | PAUSE_VGM | --- | Status | Pauses VGM playback. Returns 12 if no VGM is open. |
+| 37 | CONT_VGM | --- | Status | Resumes paused VGM playback. Returns 12 if no VGM is open. |
 | 38 | LOOP_VGM | 1B: mode (0=no loop, 1=loop) | --- | Sets the VGM player loop mode. |
 
 ### PEG commands
@@ -2476,9 +2987,9 @@ The status field is the same for both commands:
 |-------------------------|-----------------------------------------------|
 | **ZX81 shows nothing on power on** | Check the interface is correctly inserted in the expansion port. Disconnect and reconnect with the ZX81 powered off. |
 | **STAT LED does not light up** | Check the SD card is inserted and contains the SYS folder with its complete contents. Without it the interface will not boot. |
-| **STAT LED blinks Blue/Red during boot** | Error initialising the SD card. Check it is correctly inserted and formatted in FAT32. |
+| **STAT LED blinks Blue/Red during boot** | Error initialising the SD card or opening /SYS/SDBOOST.ROM. Check it is correctly inserted and formatted in FAT32. |
 | **STAT LED blinks Orange/Red during boot** | Error writing ROM to RAM. Check the SYS folder contains the necessary ROM files. |
-| **STAT LED blinks Orange during boot** | MCU is waiting for FPGA response. If the blink does not stop, it may indicate a hardware problem. |
+| **STAT LED blinks Pink during boot** | The MCU is initialising the SD card or waiting for the FPGA. If the blinking does not stop, check the card; it may also point to a hardware problem. |
 | **Blank screen or noise** | Make sure the expansion connector pins are not bent or dirty. |
 | **ZX81 boots but interface commands do not work** | Check the firmware version with LOAD \*VER. To update, copy firmware.bin to the SD root and power on the ZX81. |
 
@@ -2486,10 +2997,10 @@ The status field is the same for both commands:
 
 | **Symptom** | **Solution** |
 |-------------------|-----------------------------------------------------|
-| **Error H when trying to load** | Check the SD is correctly inserted. Remove and reinsert it. If the error persists, reformat the card in FAT32. If it continues failing, the SD card may be defective. |
+| **The card gives errors when loading** | Check the SD is correctly inserted. Remove and reinsert it. If the error persists, reformat the card in FAT32. If it continues failing, the SD card may be defective. |
 | **SD not recognised** | Check it is formatted in FAT32 (not exFAT or NTFS). |
 | **Error G when loading a program** | The file does not exist with that name. Use LOAD \*DIR to see exact names. |
-| **Error J when saving** | The SD card is full. Use LOAD \*FREE to check available space. |
+| **Error M when saving** | The SD card is full. Use LOAD \*FREE to check available space. |
 
 ## 16.3 Clock Loses Time on Power Off
 
@@ -2549,13 +3060,13 @@ The production firmware emits basic status messages that allow identifying which
 
 SD81TEST checks the interface systematically: memory and mapper, MC45 execution, memory-mapped ports, MCU, RTC, SD card, video (Superfast, Chroma81, sprites, 128/256 characters, 70/80 columns, double buffer, WRX), sound (AY chips, beeper, VGM, PEG and speech), keyboard and joystick, and networking through the WiFi module. Use it to check a freshly assembled interface or to track down a fault. It is in Software.zip, in the SD81/TOOLS/SD81TEST folder: copy the whole folder to the SD card (the five .BIN files, SD81TEST.VGM and SD81TEST.P) and load the program:
 
-> LOAD \"SD81TEST.P\"
+> LOAD FAST \"SD81TEST.P\"
 
 The menu groups the tests by category. Automatic tests end with RESULT: OK or RESULT: FAIL; interactive tests draw or play something and ask whether it looks or sounds right (Y/N).
 
 **Automatic run and report:**
 
-In menu 9 (INFO AND SUMMARY), option 2 runs the 20 automatic tests one after another and shows a summary with the result of each. The summary is also saved to SD81TEST.TXT, in the same folder, together with the date and the MCU, ROM and FPGA versions, to compare machines or attach it to a support request.
+In menu 9 (INFO AND SUMMARY), option 2 runs the 21 automatic tests one after another and shows a summary with the result of each. The summary is also saved to SD81TEST.TXT, in the same folder, together with the date and the MCU, ROM and FPGA versions, to compare machines or attach it to a support request.
 
 The memory test (menu 1, option 1) is destructive: it wipes every RAM page that isn\'t a system page (CP/M RAM disks, saved screens\...). That\'s why it isn\'t part of the automatic run. Interactive tests need SLOW mode (the power-on default), and network tests need a configured WiFi module.
 
@@ -2752,45 +3263,49 @@ https://www.tablix.org/\~avian/spectrum/rom/
 | **7**     | Minim (2 crotchets)       | 2 s                    |
 | **8**     | Dotted minim              | 3 s                    |
 | **9**     | Semibreve (4 crotchets)   | 4 s                    |
-| **10**    | Semiquaver triplet        | 0.1667 s               |
-| **11**    | Quaver triplet            | 0.3333 s               |
-| **12**    | Crotchet triplet          | 0.6667 s               |
+| **10**    | Semiquaver triplet        | 0.0833 s               |
+| **11**    | Quaver triplet            | 0.1667 s               |
+| **12**    | Crotchet triplet          | 0.3333 s               |
 
 ## Envelope Table (W)
 
-| **Code** | **Shape**        | **Description**         |
-|----------|------------------|-------------------------|
-| **W0**   | \\\|\_\_\_\_\_\_ | Decay then stay off     |
-| **W1**   | /\|\_\_\_\_\_\_  | Rise then stay off      |
-| **W2**   | \\\|‾‾‾‾‾        | Decay then stay on      |
-| **W3**   | /‾‾‾‾‾‾          | Rise then stay on       |
-| **W4**   | \\\|\\\|\\\|\\\| | Repeated decay          |
-| **W5**   | /\|/\|/\|/\|     | Repeated rise           |
-| **W6**   | /\\/\\/\\/       | Rise then decay, repeat |
-| **W7**   | \\/\\/\\/\\      | Decay then rise, repeat |
+The number after W is written as is into register R13 of the AY (it is not the ZX Spectrum effect numbering).
+
+| **Code**   | **Shape**        | **Description**                 |
+|------------|------------------|---------------------------------|
+| **W0--W3** | \\\|\_\_\_\_\_\_ | Decay then stay off             |
+| **W4--W7** | /\|\_\_\_\_\_\_  | Rise then stay off              |
+| **W8**     | \\\|\\\|\\\|\\\| | Repeated decay                  |
+| **W9**     | \\\|\_\_\_\_\_\_ | Decay then stay off             |
+| **W10**    | \\/\\/\\/\\      | Decay then rise, repeat         |
+| **W11**    | \\\|‾‾‾‾‾        | Decay, then hold at full volume |
+| **W12**    | /\|/\|/\|/\|     | Repeated rise                   |
+| **W13**    | /‾‾‾‾‾‾          | Rise, then hold at full volume  |
+| **W14**    | /\\/\\/\\/       | Rise then decay, repeat         |
+| **W15**    | /\|\_\_\_\_\_\_  | Rise then stay off              |
 
 ## Complete Command Table
 
-| **Parameter** | **Description**                                       |
-|---------------|-------------------------------------------------------|
-| C..B          | Note in current octave                                |
-| Inv(C..B)     | Note in next octave (inverse video)                   |
-| =             | Sharpens the next note                                |
-| £             | Plays a rest                                          |
-| 1..12         | Duration from this point                              |
-| \-            | Duration ligature                                     |
-| N / space     | Number separator                                      |
-| O\<n\>        | Octave (0--8, default 4)                              |
-| T\<n\>        | Tempo in bpm (60-240, default 120) --- channel A only |
-| V\<n\>        | Volume (0--15)                                        |
-| W\<n\>        | Selects envelope effect (0--7).                       |
-| U             | Enables envelope for the channel.                     |
-| X\<n\>        | Sets envelope ramp time (0--65535; 6927 ≈ 1 second).  |
-| M\<n\>        | Active channel and mode selection (0--63)             |
-| ( )           | Repeat enclosed section once more                     |
-| )             | Repeat from start indefinitely                        |
-| H             | Forces termination of the entire PLAY command.        |
-| \*            | (Channel A only) Background playback                  |
+| **Parameter** | **Description** |
+|----------------|--------------------------------------------------------|
+| C..B | Note in current octave |
+| Inv(C..B) | Note in next octave (inverse video) |
+| = | Sharpens the next note |
+| \$ | Flattens the next note |
+| £ | Rest (SHIFT + SPACE) |
+| 1..12 | Duration from this point (default 4) |
+| N / space | Number separator |
+| O\<n\> | Octave (0--8, default 4) |
+| T\<n\> | Tempo in bpm (60-240, default 120); applies to all three channels |
+| V\<n\> | Volume (0--15) |
+| W\<n\> | Turns the envelope with that shape on for the channel (0--15) |
+| U | Turns the envelope off for the channel. |
+| X\<n\> | Sets envelope ramp time (0--65535; 6927 ≈ 1 second). |
+| M\<n\> | Ignored |
+| ( ) | Repeat enclosed section once more |
+| ) | Repeat from start indefinitely |
+| H | Forces termination of the entire PLAY command. |
+| \* | (Channel A only) Background playback |
 
 # Appendix B --- PEG Effects Generator Reference
 
@@ -2816,8 +3331,8 @@ The PEG is a 16-bit virtual machine with access to the 16 AY chip registers (R0-
 | XOR V,V | 4B VV | Bitwise XOR |
 | MUL V,V | 4C VV | Multiply (32-bit result split across two vars) |
 | DIV V,V | 4D VV | Divide (quotient + remainder in next var) |
-| SHR V,X | 4E VX | Shift right |
-| SHL V,X | 4F VX | Shift left |
+| SHL V,X | 4E VX | Shift left |
+| SHR V,X | 4F VX | Shift right |
 | MUL V,XX | 5V XX | Multiply variable by constant |
 | DIV V,XX | 6V XX | Divide variable by constant |
 | SUB V,XX | 7V XX | Subtract constant from variable |
@@ -2870,7 +3385,7 @@ The synthesiser is based on the SP0256 phonemes from General Instrument (Currah 
 
 Pauses: PA1, PA2, PA3, PA4, PA5
 
-Vowels: AA, AE, AH, AO, AW, AX, AY, EH, ER1, ER2, EY, IH, IY, OW, OY, UH, UW1, UW2, XR, YR
+Vowels: AA, AE, AO, AR, AW, AX, AY, EH, ER1, ER2, EY, IH, IY, OW, OY, UH, UW1, UW2, XR, YR
 
 Consonants: BB1, BB2, CH, DD1, DD2, DH1, DH2, EL, FF, GG1, GG2, GG3, HH1, HH2, JH, KK1, KK2, KK3, LL, MM, NG, NN1, NN2, OR, PP, RR1, RR2, SH, SS, TH, TT1, TT2, VV, WH, WW, YY1, YY2, ZH, ZZ
 
@@ -3007,6 +3522,8 @@ The three Superfast mode variants are selected by POKEing address 2045:
 | POKE 2045, 170 | Superfast text (standard text mode, accelerated) |
 | POKE 2045, 171 | Superfast HiRes native (high resolution in ZX81 format) |
 | POKE 2045, 172 | Superfast HiRes Spectrum (high resolution in Spectrum format) |
+| POKE 2045, 173 | Superfast 70-column text |
+| POKE 2045, 174 | Superfast 80-column text |
 | POKE 2045, 85 | Deactivate Superfast mode |
 
 Equivalent commands:
@@ -3055,11 +3572,11 @@ It is driven through port \$3FEF (the debugger\'s port, Appendix L), with BC = \
 
 | **Operation** | **What it does** |
 |-----------------------------|-------------------------------------------|
-| **OUT (C),\$40 and OUT (C),n** | fine Y = n (0-7) |
-| **OUT (C),\$41 and OUT (C),n** | engine command: 1 left, 2 right, 3 up, 4 down |
-| **OUT (C),\$42 and OUT (C),n** | top row of the vertical region (0-23) |
-| **OUT (C),\$43 and OUT (C),n** | bottom row of the vertical region (0-23) |
-| **OUT (C),\$20 and IN A,(C)** | engine status: bit 7 busy, bit 6 command pending, bit 5 running |
+| **OUT (C),A with A=\$40, then with A=n** | fine Y = n (0-7) |
+| **OUT (C),A with A=\$41, then with A=n** | engine command: 1 left, 2 right, 3 up, 4 down |
+| **OUT (C),A with A=\$42, then with A=n** | top row of the vertical region (0-23) |
+| **OUT (C),A with A=\$43, then with A=n** | bottom row of the vertical region (0-23) |
+| **OUT (C),A with A=\$20, then IN A,(C)** | engine status: bit 7 busy, bit 6 command pending, bit 5 running |
 
 - **Vertical region:** only the rows from the top one to the bottom one move vertically; the others stay fixed (markers, score). Horizontally the row mask of POKE 2091-2093 applies.
 
@@ -3176,35 +3693,35 @@ POKE 2057, 168+B : REM enable double buffer; front buffer = block B (0-7)
 
 POKE 2057, 85 : REM disable double buffer
 
-When enabled, the interface stops keeping the real-time mirror **only for block \`B\`** of the internal video memory (every other block of the mirror keeps working as before). From that point on:
+When enabled, the interface stops keeping the real-time mirror **only for block B** of the internal video memory (every other block of the mirror keeps working as before). From that point on:
 
-\- The video circuit stops looking at the HFILE block\'s mirror (the usual screen) and starts looking at block \`B\`\'s mirror instead.
+- The video circuit stops looking at the HFILE block\'s mirror (the usual screen) and starts looking at block B\'s mirror instead.
 
-\- Block \`B\`\'s mirror is **no longer updated write by write**. On every vertical blanking (VSYNC), the hardware copies, byte by byte, the entire current content of the HFILE block\'s mirror into block \`B\`\'s mirror in one go. Between one VSYNC and the next, block \`B\`\'s mirror stays **frozen**: it is a fixed snapshot, not a live reflection.
+- Block B\'s mirror is **no longer updated write by write**. On every vertical blanking (VSYNC), the hardware copies, byte by byte, the entire current content of the HFILE block\'s mirror into block B\'s mirror in one go. Between one VSYNC and the next, block B\'s mirror stays **frozen**: it is a fixed snapshot, not a live reflection.
 
-\> **The part that trips people up --- read it twice:** logical block \`B\` still exists as normal SRAM too, just as accessible and writable by the CPU as any other block. But while double buffering is active, **that SRAM has no relation whatsoever to what you see on screen** --- it is that block\'s internal mirror that stops reflecting it. Whatever you write to block \`B\`\'s SRAM will not show up in the image, and what you see on screen is not that SRAM but the snapshot the FPGA refreshed at the last VSYNC, copied from the HFILE block. That is why block \`B\` should be treated as \"reserved for the hardware\" while double buffering is active, even though you can technically still use it as RAM for unrelated things (variables, code) that have nothing to do with the screen.
+**The part that trips people up --- read it twice:** logical block B still exists as normal SRAM too, just as accessible and writable by the CPU as any other block. But while double buffering is active, **that SRAM has no relation whatsoever to what you see on screen** --- it is that block\'s internal mirror that stops reflecting it. Whatever you write to block B\'s SRAM will not show up in the image, and what you see on screen is not that SRAM but the snapshot the FPGA refreshed at the last VSYNC, copied from the HFILE block. That is why block B should be treated as \"reserved for the hardware\" while double buffering is active, even though you can technically still use it as RAM for unrelated things (variables, code) that have nothing to do with the screen.
 
 Put differently, three different things coexist under the same block number, and they should not be confused:
 
 | Layer | What it contains | Who updates it |
 |------------------------|------------------|-------------------------------|
-| Physical SRAM of block \`B\` | The system\'s real memory (8 KB) | The CPU, on every normal read/write |
-| Internal mirror of block \`B\` --- double buffer OFF | A live copy of that SRAM | Automatically, byte by byte, on every CPU write |
-| Internal mirror of block \`B\` --- double buffer ON | A frozen snapshot of the HFILE block | Only the FPGA, all at once, once per VSYNC |
+| Physical SRAM of block B | The system\'s real memory (8 KB) | The CPU, on every normal read/write |
+| Internal mirror of block B --- double buffer OFF | A live copy of that SRAM | Automatically, byte by byte, on every CPU write |
+| Internal mirror of block B --- double buffer ON | A frozen snapshot of the HFILE block | Only the FPGA, all at once, once per VSYNC |
 
 The practical result:
 
-\- The screen always shows a **complete snapshot** taken at the last VSYNC: erases or half-drawn sprites are never visible.
+- The screen always shows a **complete snapshot** taken at the last VSYNC: erases or half-drawn sprites are never visible.
 
-\- The program always draws on **a single surface** (the usual HFILE page): no page swapping, no \"redraw what changed two frames ago\" bookkeeping.
+- The program always draws on **a single surface** (the usual HFILE page): no page swapping, no \"redraw what changed two frames ago\" bookkeeping.
 
-\- Reading back from the screen (the HFILE page, not block \`B\`) always returns the last value written --- coherent read-modify-write.
+- Reading back from the screen (the HFILE page, not block B) always returns the last value written --- coherent read-modify-write.
 
 **Correct usage:** wait for the rising edge of VSYNC (bit 0 of port AFh) and do all erasing/drawing right after. From that moment you have about **16 ms** before the hardware takes the next snapshot (the copy starts right after the visible area ends). If drawing takes longer, the snapshot may capture an intermediate state --- the same behaviour as a classic double buffer.
 
-**Choosing the front block (\`B\`):** since that block\'s mirror stops reflecting its SRAM, **no video element** (HFILE, DFILE, Chroma81 attributes) must point to it while double buffering is active --- its mirror would no longer be able to display them. Recommended blocks: **4 or 5** (\$8000-\$9FFF / \$A000-\$BFFF, whichever does not hold your HFILE). Avoid: 0 (text-mode ROM glyphs), 1 (chr RAM), 2-3 (DFILE), 6-7 (Chroma81 attributes). If the front block matches HFILE\'s block, the display freezes permanently: the blit just copies the block onto itself every VSYNC (no effect), and the write mask permanently blocks your new drawing from ever reaching the mirror \-\-- the SRAM does get updated, but none of it ever becomes visible.
+**Choosing the front block (B):** since that block\'s mirror stops reflecting its SRAM, **no video element** (HFILE, DFILE, Chroma81 attributes) must point to it while double buffering is active --- its mirror would no longer be able to display them. Recommended blocks: **4 or 5** (\$8000-\$9FFF / \$A000-\$BFFF, whichever does not hold your HFILE). Avoid: 0 (text-mode ROM glyphs), 1 (chr RAM), 2-3 (DFILE), 6-7 (Chroma81 attributes). If the front block matches HFILE\'s block, the display freezes permanently: the blit just copies the block onto itself every VSYNC (no effect), and the write mask permanently blocks your new drawing from ever reaching the mirror \-\-- the SRAM does get updated, but none of it ever becomes visible.
 
-\> **Note:** in native HiRes mode only the bitmap is double-buffered; attributes (the \$C000 area) are read live. In Spectrum mode the whole block is double-buffered (bitmap + attributes). Text mode does not use the double buffer.
+**Note:** in native HiRes mode only the bitmap is double-buffered; attributes (the \$C000 area) are read live. In Spectrum mode the whole block is double-buffered (bitmap + attributes). Text mode does not use the double buffer.
 
 **Typical setup** (HFILE at \$8000 = block 4, front at block 5):
 
@@ -3222,9 +3739,7 @@ LOAD \*DBUF 5 : REM double buffer ON, front = block 5
 
 LOAD \*DBUF STOP : REM double buffer OFF
 
-**I/O port control (pseudo-block 8):** \`POKE 2057\` stops working once a program has disabled the control-POKE window by writing to 2056 (\"flat RAM\" mode, e.g. CP/M). For those cases the double buffer can also be controlled through the **mapper port (E7h)** using the fictitious block 8:
-
-asm
+**I/O port control (pseudo-block 8):** POKE 2057 stops working once a program has disabled the control-POKE window by writing to 2056 (\"flat RAM\" mode, e.g. CP/M). For those cases the double buffer can also be controlled through the **mapper port (E7h)** using the fictitious block 8:
 
 ld a,08h ; pseudo-block 8
 
@@ -3270,7 +3785,7 @@ ld c,0e7h
 
 out (c),a ; double buffer ON, MANUAL mode, front = block 5
 
-See the complete machine-code example in \`EXAMPLES/DBUF/\` (bouncing ball with real-time double-buffer toggling).
+See the complete machine-code example in EXAMPLES/DBUF/ (bouncing ball with real-time double-buffer toggling).
 
 ## WRX with the 8-16K RAM
 
@@ -3280,7 +3795,7 @@ LOAD \*WRX : REM enable WRX mode in 8-16K
 
 LOAD \*WRX STOP : REM disable (character generator mode, default)
 
-(equivalent to POKE 2058,170 / POKE 2058,85, for machine-code use). Enable WRX mode **before loading** the program (for example LOAD \*WRX and then LOAD \"HRCHESS\"). After a reset it returns to the default mode. It does not affect WRX programs that place their graphics at \$4000 or above, which always work without this command.
+(equivalent to POKE 2058,170 / POKE 2058,85, for machine-code use). Enable WRX mode **before loading** the program (for example LOAD \*WRX and then LOAD FAST \"HRCHESS\"). After a reset it returns to the default mode. It does not affect WRX programs that place their graphics at \$4000 or above, which always work without this command.
 
 ## 160x100 256-Colour Mode
 
@@ -3295,6 +3810,12 @@ POKE 2045,175 turns on a 160x100-pixel graphics mode with one byte per pixel: ea
 - **Limits:** in this mode there is no fine scroll, scroll engine, blit or double buffer (there are sprites and the ring scroll, below). With the board\'s resistor network, the brightness is common to the three channels: a colour can only be reached if the difference between its highest and lowest channel does not exceed 0.455 V (a pure bright primary comes out somewhat washed out).
 
 Example: EXAMPLES/MODE160 (256 colours at once: greys, primaries and a hue wheel; P and O move the image).
+
+A complete game with this mode, the format B sprites and the ring scroll: ESTELA (13.7, sources in EXAMPLES/ESTELA).
+
+![](media/image17.png){width="3.2in" height="2.4in"}
+
+*The 160x100 256-colour mode (ESTELA, emulator)*
 
 ## 16-Colour Palette
 
@@ -3362,11 +3883,14 @@ If the BMP cannot be converted, the reason is left in /MAN/BMPERR.TXT (LOAD THEN
 
 | **Address** | **Value** | **Function** |
 |-----------|-----------------|--------------------------------------------|
+| 2040 | 1 / 0 | Enable / disable simulated interrupts |
 | 2043 | \<low\> | Low byte of screen file address |
 | 2044 | \<hi\> | High byte of screen file address |
 | 2045 | 170 | Activate Superfast text mode |
 | 2045 | 171 | Activate Superfast native HiRes |
 | 2045 | 172 | Activate Superfast Spectrum HiRes |
+| 2045 | 173 | Turn on Superfast 70-column text |
+| 2045 | 174 | Turn on Superfast 80-column text |
 | 2045 | 175 | Turn on the 160x100 256-colour graphics mode |
 | 2045 | 176 | Turn on the 160x200 16-colour graphics mode (4 bpp) |
 | 2045 | 85 | Deactivate Superfast |
@@ -3384,6 +3908,8 @@ If the BMP cannot be converted, the reason is left in /MAN/BMPERR.TXT (LOAD THEN
 | 2091 | \<map\> | Rows 0-7 with fine scroll active (bit0=row 0) |
 | 2092 | \<map\> | Rows 8-15 with fine scroll active |
 | 2093 | \<map\> | Rows 16-23 with fine scroll active |
+| 2094 | 0-15 | 70/80-column calibration: horizontal shift, in characters |
+| 2095 | 0-15 | 70/80-column calibration: trims the width (80 minus n characters) |
 | 2096 | \<addr_low\> | Low byte of the alternative screen address (Superfast) |
 | 2097 | \<addr_high\> | High byte of the alternative screen address |
 | 2098 | 170 / 85 | Enable / disable the alternative screen address |
@@ -3406,7 +3932,7 @@ If the BMP cannot be converted, the reason is left in /MAN/BMPERR.TXT (LOAD THEN
 | 2075 | \<bytes\> | Bytes per row of the ring (0 = 160 in 160x100, 80 in 160x200) |
 | 2099 | 0-15 | Horizontal position of the 160x100 mode, in steps of one third of a pixel (default 8) |
 
-With LOAD \*ROMLOCK active, writes to every address in this table and to the sprite registers (2100-2131, Appendix H) have no effect, as with a real ROM. LOAD \*ROMLOCK STOP enables them again (see 7.5).
+With LOAD \*ROMLOCK active, writes to every address in this table and to the sprite registers (2100-2131, Appendix H) have no effect (except 2040), as with a real ROM. LOAD \*ROMLOCK STOP enables them again (see 7.5).
 
 # Appendix G --- Audio Technical Reference: AY chip, VGM and allophones
 
@@ -3458,7 +3984,7 @@ The interface VGM player only interprets opcodes referring to the AY chip. The r
 
 ## SP0256-AL2 Allophone Table
 
-Allophones are used with the MCU BINARY SAY command (16h) for precise phonetic synthesis. High-level text access (LOAD \*SAY \"text\") does not require knowing these codes.
+These are the allophones the interface builds speech from. LOAD \*SAY \"text\" converts the text into them, so there is no need to know the codes.
 
 | **Code** | **Allophone** | **Example** | **Code** | **Allophone** | **Example** |
 |--------|-------------|-----------------|--------|-------------|----------------|
@@ -3510,6 +4036,10 @@ X: 0-318 (32 off-screen left, 256 visible, 32 off-screen right)
 Y: 0-255 (32 off-screen above, 192 visible, 32 off-screen below)
 
 Any sprite pixel that falls outside the real visible screen area (0,0)-(255,191) simply isn\'t drawn. That\'s why X needs 9 bits (two POKEs: low byte and high byte) while Y fits in a single byte.
+
+## Sprites in 70 and 80 columns
+
+Sprites (the 64 normal ones and the extras, in formats A and B) also work in the 70- and 80-column modes (LOAD \*COL70 and LOAD \*COL80). Each sprite pixel takes up two pixels of the text, as in 32 columns, and the visible area is 280 sprite pixels wide: X goes from 32 to 311 (column 0 is 32; LOAD \*SPRITE accepts up to 318). Y is the usual one (32 to 223, 192 lines). A sprite that goes off the sides is clipped. The width follows POKE 2095 (clipping) and the origin follows POKE 2094 (offset). The 160-pixel modes do not change. Example: EXAMPLES/SPR80.
 
 ## Address map (POKE 2100-2131)
 
@@ -3607,6 +4137,8 @@ Besides the limit of 12, the hardware has a fixed time on each line to prepare t
 
 Scrabble (9.9) uses three sprites (the cursor and two arrows) and makes the cursor blink by changing its mask to 0, so it erases no background dot while it is off.
 
+ESTELA (13.7) uses a sheet of 128 format B cells in block 3, 64 sprites and the 16-colour palette.
+
 Examples: EXAMPLES/SPRDBUF (both formats on the same line, mask, transparent colour, the limit of 12 per line and three extra sprites) and EXAMPLES/SPRXTRA (an animated 15-colour rainbow in format B, 64 normal sprites and up to 64 extras in the 160x100 mode, with the time limit in view).
 
 # Appendix I --- CP/M: an alternative operating system
@@ -3642,7 +4174,7 @@ The system is distributed as a single file, SYSTEM.BIN, containing the BIOS, BDO
 >
 > RAND USR 24576
 
-Besides SYSTEM.BIN, the card needs the disk images: A.IMG through D.IMG (256 KB of directory, 2 MB of data each) at the root of the SD card. CP/M 3 images use their own format and are NOT compatible with CP/M 2.2\'s or BASIC\'s --- they can\'t be mixed. A fifth drive, E:, is a RAM disk that needs no image: it\'s created empty on every boot and its contents are lost on power off or reset.
+Besides SYSTEM.BIN, the card needs the disk images: A.IMG through D.IMG (2 MB each, with 256 directory entries) at the root of the SD card. CP/M 3 images use their own format and are NOT compatible with CP/M 2.2\'s or BASIC\'s --- they can\'t be mixed. A fifth drive, E:, is a RAM disk that needs no image: it\'s created empty on every boot and its contents are lost on power off or reset.
 
 ## Banked memory
 
@@ -3771,7 +4303,7 @@ BORDER n, with n from 0 to 7 (normal colour) or 8 to 15 (same colour, bright, by
 
 ## CP/M keyboard table
 
-![](media/image9.png){width="5.5in" height="2.4287128171478565in"}
+![](media/image18.png){width="5.5in" height="2.4287128171478565in"}
 
 ENTER+8 and ENTER+9 are labelled by their function (LOG, ECO) rather than by the control code they send (\$1E, \$1C): they\'re the ones TERM uses for its own menu.
 
@@ -3836,13 +4368,17 @@ Snapshots work too: the QuickSilva button for more than 3 seconds (or snap in th
 
 # Appendix J --- The file explorer
 
-The explorer (EXPLORER.BIN) is an SD card browser in Superfast HiRes Spectrum mode (42 columns, with a compressed 6-pixel font), meant to save having to remember file names or LOAD commands to load a program, view an image, or manage the card.
+The explorer (EXPLORER.BIN) is an SD card browser in Superfast 70-column text mode, with one colour per character, meant to save having to remember file names or LOAD commands to load a program, view an image, or manage the card.
 
 ## Boot
 
 > 2 LET ORG=24576
 >
 > 3 LOAD FAST
+>
+> 5 LET A\$=\"7658\<\"
+>
+> 6 LOAD \*JOY A\$
 >
 > 10 FAST
 >
@@ -3853,6 +4389,10 @@ The explorer (EXPLORER.BIN) is an SD card browser in Superfast HiRes Spectrum mo
 > 20 LOAD FAST \"/EXPLORER/EXPLORER.BIN\" CODE ORG
 >
 > 30 LET N=USR ORG
+>
+> 32 LET E=N\>255
+>
+> 34 IF E THEN LET N=N-256
 >
 > 40 IF N=0 THEN GOTO 5000
 >
@@ -3870,41 +4410,110 @@ The explorer (EXPLORER.BIN) is an SD card browser in Superfast HiRes Spectrum mo
 >
 > 80 NEXT I
 >
+> 83 IF E THEN GOTO 2000
+>
 > 85 SLOW
 >
 > 90 LET E\$=F\$(EXT TO )
 >
+> 92 IF (E\$ = \".BMP\") OR (E\$ = \".I16\") OR (E\$=\".JPG\") OR (E\$=\".JPEG\") THEN GOTO 3000
+>
 > 95 LOAD THEN CLEAR 32767
 >
-> 100 IF (E\$ = \".P\") OR (E\$=\".81\") OR (E\$=\".WAV\") OR (E\$=\".ROM\") THEN LOAD FAST F\$ THEN GOTO 1
+> 100 IF (E\$ = \".P\") OR (E\$=\".B81\") OR (E\$=\".81\") OR (E\$=\".WAV\") OR (E\$=\".ROM\") THEN LOAD FAST F\$ THEN GOTO 1
+>
+> 110 IF (E\$ = \".SCR\") THEN GOTO 1000
+>
+> 120 IF (E\$ = \".VGM\") THEN GOTO 1500
 >
 > 130 IF (E\$ = \".Z81\") THEN LOAD \*Z81 F\$
 >
 > 300 GOTO 10
 >
+> 1000 FAST
+>
+> 1005 LOAD \*COLOR
+>
+> 1010 LOAD \*SFSP 32768
+>
+> 1020 LOAD FAST F\$ CODE 32768
+>
+> 1030 IF INKEY\$=\"\" THEN GOTO 1030
+>
+> 1040 LOAD \*COLOR STOP
+>
+> 1050 LOAD \*SFSP STOP
+>
+> 1060 GOTO 10
+>
+> 1500 FAST
+>
+> 1510 LOAD \*VGM F\$
+>
+> 1520 LOAD \*VGM THEN RUN
+>
+> 1530 GOTO 10
+>
+> 2000 LOAD FAST \"/EXPLORER/EDIT.BIN\" CODE ORG
+>
+> 2010 RAND USR ORG
+>
+> 2020 GOTO 10
+>
+> 3000 LOAD FAST \"/EXPLORER/IMGVIEW.BIN\" CODE ORG
+>
+> 3010 LET R=USR ORG
+>
+> 3020 IF R=0 THEN GOTO 10
+>
+> 3030 SLOW
+>
+> 3040 CLS
+>
+> 3050 PRINT \"CANNOT SHOW \";F\$
+>
+> 3060 IF R=2 THEN LOAD THEN PRINT \"\*BMPERR\"
+>
+> 3070 PRINT \"PRESS ANY KEY\"
+>
+> 3080 IF INKEY\$=\"\" THEN GOTO 3080
+>
+> 3090 GOTO 10
+>
 > 5000 LOAD THEN CLEAR 32767
 >
 > 5010 SLOW
 
-When you leave the explorer with a file selected (ENTER or 8 on a file that isn\'t .VGM, .PEB, .SCR or .TXT --- the explorer itself handles those four, see below), this stub collects the name in F\$ and decides what to do based on the extension. As written, it loads .P, .81, .WAV and .ROM files with LOAD FAST and restores .Z81 snapshots with LOAD \*Z81 (see 7.7); add your own condition before line 300 for any other extension you want to load differently.
+Lines 5 and 6 assign the arrows and NEW LINE to the joystick, so the explorer can be driven with it. When you leave with a file selected, the stub collects the name in F\$ and decides by extension: .BMP, .JPG and .I16 are shown with IMGVIEW.BIN (line 3000); .P, .B81, .81, .WAV and .ROM are loaded with LOAD FAST; and .Z81 is restored with LOAD \*Z81 (see 7.7). With the E key, USR returns the name\'s length plus 256 and the editor EDIT.BIN is loaded (line 2000). Lines 1000 and 1500 (.SCR and .VGM) remain for compatibility: those files, like .PEB and .TXT, are handled today by the explorer itself. To load any other extension differently, add your own condition before line 300.
 
 Lines 95 and 5000 put RAMTOP back to 32768, the standard value for a 16K ZX81, which line 15 had lowered to ORG to protect the explorer. Note that it is 32767, not 32768: LOAD THEN CLEAR sets RAMTOP to the given address plus one, and some games hang if RAMTOP doesn\'t hold the standard value.
 
 The SD card image downloaded from the repository already ships configured to boot this way: it includes this startup as /AUTOEXEC.P, so with the interface plugged in, just power on the ZX81 and press RUN then ENTER for the explorer to load and start on its own, with nothing to type (see 5.4, "The AUTOEXEC program").
 
+![](media/image19.png){width="4.2in" height="3.15in"}
+
+*The explorer at the root of the SD*
+
 ## Navigation
 
-| **Key**       | **Action**                                       |
-|---------------|--------------------------------------------------|
-| **6**         | Move down the list                               |
-| **7**         | Move up the list                                 |
-| **1**         | Previous page                                    |
-| **2**         | Next page                                        |
-| **5**         | Go up to the parent folder                       |
-| **8 / ENTER** | Enter the selected folder, or open/load the file |
-| **SPACE**     | Exit to BASIC (with no file selected)            |
-| **.**         | Filter the listing by wildcards (\* ?)           |
-| **SHIFT+1**   | Clear the active filter                          |
+| **Key**       | **Action**                                            |
+|---------------|-------------------------------------------------------|
+| **6**         | Move down the list                                    |
+| **7**         | Move up the list                                      |
+| **1**         | Previous page                                         |
+| **2**         | Next page                                             |
+| **5**         | Go up to the parent folder                            |
+| **8 / ENTER** | Enter the selected folder, or open/load the file      |
+| **SPACE**     | Exit to BASIC (with no file selected)                 |
+| **.**         | Filter the listing by wildcards (\* ?)                |
+| **SHIFT+1**   | Clear the active filter                               |
+| **H**         | View the selected file in hexadecimal                 |
+| **L**         | View any file as text (not only .TXT)                 |
+| **E**         | Edit the file with the text editor (EDIT.BIN)         |
+| **SHIFT+E**   | New text file: asks for the name and opens the editor |
+| **I**         | Show the IP address (/MAN/IP.TXT)                     |
+| **S**         | Open or close the configuration panel                 |
+| **K**         | Help screen with the keys                             |
 
 The filter persists while you navigate between folders; it\'s only cleared with SHIFT+1.
 
@@ -3932,7 +4541,7 @@ Depending on the extension, ENTER/8 does one of these things without leaving the
 | **X** | Mark the selected item to move |
 | **V** | Paste (copies or moves, depending on what was marked with C/X, into the current folder) |
 
-When you mark something with C or X, the matching icon in the bottom bar turns blue as a reminder that something is pending to be pasted.
+When you mark something with C or X, the matching letter in the bottom bar turns red as a reminder that something is pending to be pasted.
 
 ## Text editing (new folder / rename / filter)
 
@@ -3945,7 +4554,7 @@ An editor with a real cursor (inserts and deletes at the cursor position, not ju
 | **SHIFT+J/K/L**        | \- + =                                           |
 | **SHIFT+N/M/.**        | \< \> ,                                          |
 | **SHIFT+B**            | \*                                               |
-| **SHIFT+SPACE**        | \` (backtick)                                    |
+| **SHIFT+SPACE**        | £                                                |
 | **SHIFT+5 / SHIFT+8**  | Move the cursor left / right                     |
 | **SHIFT+0**            | Delete (the character to the left of the cursor) |
 | **SHIFT+1**            | Restore the original name (rename only)          |
@@ -3968,7 +4577,7 @@ The S key opens and closes a side panel with the FPGA and music player status, l
 | **U**   | Resume it                                                 |
 | **I**   | View /MAN/IP.TXT (the WiFi module\'s IP, if connected)    |
 
-The panel also shows, on its last line, the MCU, ROM and FPGA version (Mx.y,Rx.y,Fx.y). W/F/M/A/J/T/Y/U only act while the panel is visible.
+The panel also shows, on its last line, the MCU, ROM and FPGA version (MCU x.y,ROM x.y,FPGA x.y). W/F/M/A/J/T/Y/U only act while the panel is visible.
 
 ## Text viewer (.TXT)
 
@@ -3980,7 +4589,7 @@ The panel also shows, on its last line, the MCU, ROM and FPGA version (Mx.y,Rx.y
 
 ## Hex viewer
 
-Opened from the configuration panel with the H key, on the file selected in the listing (not available for folders):
+Opened with the H key on the file selected in the listing (not available for folders):
 
 | **Key** | **Action** |
 |------------------------------------|------------------------------------|
@@ -3990,6 +4599,10 @@ Opened from the configuration panel with the H key, on the file selected in the 
 | **Z** | Toggle the right-hand column between ASCII and ZX81 character codes |
 | **SPACE** | Return to the listing |
 
+## Mouse
+
+With a Bluetooth mouse connected (LOAD \*MOUSE, see 9.10) a pointer appears on screen. The wheel moves the selection; one click selects a row and a second click on it opens it; the right button goes up to the parent folder; and the actions on the bottom bar and in the configuration panel can be clicked too. It needs the FPGA with sim_int 0.21 or later.
+
 ## How a file is returned to BASIC
 
 The explorer lives in RAM as loose machine code (loaded with LOAD \... CODE), so it can\'t touch the BASIC program/variable area itself --- it just returns the name of the selected file (for the types it doesn\'t handle internally) and lets the stub decide. On exit:
@@ -3998,7 +4611,7 @@ The explorer lives in RAM as loose machine code (loaded with LOAD \... CODE), so
 
 2\. It restores standard video mode and the normal memory mapping (identity: each block to its own numbered page).
 
-3\. It returns the name\'s length in BC (0 if you exited with SPACE) --- in ZX81, USR address as a function returns the contents of BC.
+3\. It returns the name\'s length in BC (0 if you exited with SPACE; plus 256 if editing was requested) --- in ZX81, USR address as a function returns the contents of BC.
 
 ## Assembling
 
@@ -4013,6 +4626,10 @@ The emulator, EightyOne-CrossPlatform, can be downloaded from https://codeberg.o
 This appendix covers **how to use the SD81 Booster inside the EightyOne emulator**: enabling it, pointing it at a virtual SD card, and working with the emulator\'s windows, menus, snapshots, serial console and hardware debugger.
 
 It does **not** describe the SD81 Booster\'s own commands (LOAD \*\..., PLAY, MAP, \...) or the hardware. For those, see the rest of this manual, which applies unchanged to the emulator.
+
+![](media/image20.png){width="4.0in" height="3.45625in"}
+
+*EightyOne running an SD81 Booster program*
 
 ## What is emulated
 
@@ -4044,7 +4661,7 @@ When the SD81 Booster is active, the emulator configures the rest of the machine
 
 - Sound: **ZonX81 AY** chip.
 
-- Joystick: **Programmable** (default keys: 5 left, 8 right, 7 up, 6 down, Space fire).
+- Joystick: **Programmable** (at start-up, the interface\'s factory keys: Q up, A down, O left, P right, Space fire).
 
 - High resolution: **WRX**.
 
@@ -4056,13 +4673,17 @@ When the SD81 Booster is active, the emulator configures the rest of the machine
 
 The SD81 Booster setting is stored in the INI file and remembered between sessions. The *Save Configuration* option (**Options → Configuration**) keeps it together with the other hardware settings.
 
+![](media/image21.png){width="4.0in" height="3.4528291776027995in"}
+
+*Options → Hardware: the SD81 Booster box*
+
 ## The virtual SD card
 
 The \"SD card\" is a normal folder. Everything the real card would hold is in it:
 
 > \<SD folder\>/
 >
-> AUTOEXEC.P run at start-up (if present)
+> AUTOEXEC.P run when you type RUN (if present)
 >
 > SYS/
 >
@@ -4107,7 +4728,7 @@ The SD81 ROM looks at the number keys 0--9 during start-up to choose an alternat
 
 ### AUTOEXEC
 
-If the SD root contains AUTOEXEC.P, the SD81 ROM runs it at start-up, as on the real board.
+If the SD root contains AUTOEXEC.P, the SD81 ROM runs it when you type RUN with no program loaded, as on the real board (see 5.4).
 
 ## Display, sound and joystick
 
@@ -4139,7 +4760,7 @@ Snapshots are .Z81 files. When the SD81 Booster is active they carry an extra \[
 
 - **File → Save Snapshot...** (F12) saves a snapshot.
 
-- **File → Load Snapshot...** (F11) loads one. Drag and drop onto the window only accepts .P files, not snapshots.
+- **File → Load Snapshot...** (F11) loads one. Drag and drop onto the window accepts programs and tapes (.P, .81, .B81, .TZX, .TAP...), but not snapshots.
 
 ### From the ZX81
 
@@ -4150,6 +4771,8 @@ Snapshots are .Z81 files. When the SD81 Booster is active they carry an extra \[
 ### Loading while the SD81 is not enabled
 
 A snapshot with an \[SD81BOOSTER\] section loaded when the SD81 is disabled loads the memory and CPU only; enable the SD81 first to get the complete state.
+
+SD81 Booster snapshots also save and restore FULLPAG and MC45 (they used to be saved but not read back: a game that pages with register B, such as SCUMM v4, broke on loading) and the segment registers CS, DS, ES, SS and SEGMASK with their enable bit (Appendix O). A snapshot taken while the MCU is in the middle of a command cannot resume it: the program stays waiting for it.
 
 ## CP/M Disk Manager
 
@@ -4180,6 +4803,10 @@ A snapshot with an \[SD81BOOSTER\] section loaded when the SD81 is disabled load
 The **Live Memory View** (Ctrl+F5) shows the memory as the CPU sees it, with the current mapping.
 
 If the SD81 symbol feature of the Debug Window is used, symbol files (.SYM) are resolved per memory page, so labels in paged code resolve to the right page.
+
+![](media/image22.png){width="5.2in" height="4.200249343832021in"}
+
+*The Debug window, with the SD81 Booster panel at the bottom right*
 
 ## The Serial Console
 
@@ -4237,6 +4864,8 @@ Other LED colours reflect activity: yellow blinking while a snapshot is being wr
 | Lowercase commands (r, s, m, \...) | The firmware debugger commands (see «The hardware debugger») |
 
 Menu shortcuts: **Control → SD81 hardware debugger: pause** and **reload monitor and reset** send the corresponding DBG\_ commands for you.
+
+Control → SD81 Booster: Bluetooth gamepad chooses the computer\'s gamepad that acts as the Bluetooth gamepad (9.10), and Control → SD81 Booster: open the WiFi module\'s web page opens the WiFi module\'s web page in the browser.
 
 ### Messages
 
@@ -4297,7 +4926,7 @@ snap writes a .Z81 file on the SD card (the name defaults to that of the last pr
 
 ### Command line
 
-On the command line and on drag and drop, the emulator only accepts .P files.
+The command line only accepts .ini configuration files. Drag and drop onto the window accepts programs and tapes (see Snapshots).
 
 ### INI options for automatic starts
 
@@ -4310,6 +4939,132 @@ Under \[MAIN\] in the INI file:
 Keys, not text: on a ZX81 LOAD is the single key J; symbols that need SHIFT are handled by the emulator. This is meant for quick start-up and testing, not for normal use.
 
 The SD folder is stored in the INI with the key SD81VirtualSD, and the SD81 on/off state with the key SD81.
+
+## Script mode: automated tests
+
+EightyOne2 can run **with no human intervention**: a text file (the script) tells it which keys to press, how many frames to wait, what to check and what to save. It is meant for automated tests of SD81 Booster programs. Without the environment variables the emulator behaves exactly as always. With them it uses a copy of the INI (new on each run, nothing is saved on exit), normal speed, no frame skipping and no splash screen.
+
+| **Environment variable** | **What for** |
+|-----------------------------------|-------------------------------------|
+| **EIGHTYONE_TEST=script.txt** | The script to run. |
+| **EIGHTYONE_TEST_OUT=folder** | Output folder (by default, the script name without extension plus .out). Screenshots, dumps, snapshots and test.log go there. |
+| **EIGHTYONE_TEST_TIMEOUT=seconds** | Real-time limit (300 by default). |
+| **EIGHTYONE_TEST_DIR=folder** | **Interactive mode** (see below). The limit becomes an inactivity limit (600 s by default). |
+
+**Exit code:** 0 = OK; 1 = failure (an ASSERT, an error in the script or in the machine, or an unexpected breakpoint); 2 = out of time (UNTIL or real time).
+
+### The script
+
+One order per line; \# starts a comment; words are separated by spaces. Numbers are decimal, \$hex or 0xhex. **Everything is counted in frames** actually executed (not in milliseconds). An order runs at the end of a frame and its effect is seen from the next one.
+
+**Time and input**
+
+| **Order** | **What it does** |
+|-----------------------------|-------------------------------------------|
+| **WAIT n** | n frames go by. |
+| **KEY key n** | Holds the key for n frames, releases it and leaves one more with nothing pressed. Key: a letter, a digit, ENTER, SHIFT, SPACE, DOT; combinations with + (SHIFT+P). |
+| **MOUSE x y** | Moves the pointer to x,y (coordinates of the program itself, 0..max_x, 0..max_y as it configured them, whatever the video mode or the window size). It consumes no frames. It fails if the program has not enabled the mouse. |
+| **BUTTON button n** | Holds the button for n frames and releases it. LEFT, RIGHT, MIDDLE (combinable with +). |
+| **CLICK x y \[button\] \[n\]** | MOUSE x y and, one frame later, BUTTON (LEFT by default, n = 5). |
+| **WHEEL n** | n wheel notches (-128..127, positive = away from the user). It consumes no frames. |
+| **UNTIL what value max** | Waits until what equals value; if max frames go by: code 2. |
+| **EXIT** | Ends with code 0 (the end of the script does the same). |
+
+**Files and checks** (relative names go to the output folder)
+
+| **Order** | **What it does** |
+|-----------------------------|-------------------------------------------|
+| **SHOT file** | Screenshot (BMP) of the current frame. |
+| **DUMP addr len file** | Writes len bytes read from addr (binary). |
+| **SNAP file** | Saves a .z81 snapshot. |
+| **LOAD file** | Loads a .z81 snapshot (with its SD81 Booster section) between two frames. |
+| **ASSERT what value** | What must equal value; otherwise, code 1. |
+| **SYMBOLS file \[ADD\]** | Loads a symbol file (any format the debugger reads); ADD adds them to those already loaded. |
+
+**Memory and registers** (they consume no frames; they read and write what the Z80 sees through the SD81 Booster mapper)
+
+| **Order** | **What it does** |
+|-----------------------------|-------------------------------------------|
+| **POKE addr b \[b\...\]** | Writes bytes like a Z80 write (without segments). |
+| **PEEK addr \[len\]** | Logs len bytes (1..4096, 16 per line) or just one. |
+| **PEEK reg / REGS** | Logs one Z80 register / all of them. |
+| **SET reg value** | Writes a Z80 register. |
+| **DISASM addr \[n\]** | Logs n instructions (1 by default, max. 256) disassembled from addr. |
+
+What can be an address, a symbol (with +n or -n) or a register: A F B C D E H L I R IXH IXL IYH IYL, AF BC DE HL IX IY SP PC, AF\' BC\' DE\' HL\', IM IFF1 IFF2 HALT and MCUBUSY (read only: 1 while the SD81 Booster MCU has a command in progress). A memory value greater than 255 is compared as a 16-bit word (little-endian). Symbols are looked up when each order runs, so SYMBOLS can come earlier in the same script.
+
+**Execution control** (it uses the debugger\'s own machinery; its window is created hidden)
+
+| **Order** | **What it does** |
+|-----------------------------|-------------------------------------------|
+| **STOP / CONTINUE** | Stops the emulation (like the Stop button) / resumes it (like Run). |
+| **STEP \[n\]** | Runs n instructions (1 by default); the emulation stays stopped. With HISTORY ON they are recorded in the history. |
+| **STEPOVER \[max\] / STEPOUT \[max\]** | Like the debugger\'s Over and Out (max frames, 500 by default). |
+| **RUNTO addr \[max\]** | Runs until PC reaches addr (it leaves no breakpoint). |
+| **UNTIL BREAK max** | Runs until the emulation stops at a breakpoint. |
+
+With the emulation stopped, the orders that consume no frames keep working; WAIT, KEY, CLICK, BUTTON and UNTIL need it to be running (you have to CONTINUE). If a breakpoint stops the emulation while the script is waiting for something else, the test fails (code 1) and logs the PC.
+
+**Breakpoints:** BREAK \[type\] target \[value\] \[HITS=n\] \[PAGE=n\] \[OFF\]
+
+| **Type** | **It is met when** |
+|-----------------------------|-------------------------------------------|
+| **EXE (default) addr, a-b, \>=addr, \<=addr, !=addr, symbol** | PC gets there (or into a range). |
+| **RD / WR addr \[\[op\]value\]** | A read / write of that address, with an optional value. |
+| **IN / OUT port \[\[op\]value\]** | An access to the port with that 16-bit address. |
+| **INH / OUTH byte** | An access to a port whose **high** byte is byte. |
+| **INL / OUTL byte** | The same for the **low** byte. |
+| **MEM addr \[op\]value** | The byte at addr meets the condition (checked after every instruction). |
+| **REG reg \[op\]value** | A register meets it (no ranges). |
+| **FLAG flag 0 or 1** | A flag: C N PV B3 H B5 Z S. |
+| **CYC addr tstates** | The code run since the last time PC was at addr did not take exactly tstates. |
+
+op: = (default), !=, \<=, \>=. HITS=n stops at the n-th hit; PAGE=n only if physical page n is the one mapped at that address (EXE, RD, WR, MEM); OFF creates it disabled. BPLIST (list with numbers and counters), BPDEL n, BPON n, BPOFF n, BPUNLINK n, BPLINK a b (both must be met on the same instruction; only EXE, MEM, REG, FLAG, CYC), BPRESET (counters to zero), UNBREAK (removes all).
+
+**History, profiler and counters**
+
+| **Order** | **What it does** |
+|-----------------------------|-------------------------------------------|
+| **HISTORY ON, OFF, CLEAR or COUNT** | Records the last 3000 executed instructions (with the registers BEFORE each one). |
+| **HISTORY STOPFULL ON or OFF** | Stops the emulation when it fills up (the debugger\'s \"Stop on full\"). |
+| **HISTORY n \[file\]** | Logs (or writes to file) the last n instructions disassembled, oldest first. |
+| **PROFILE start end \[label\]** | T-state sample between two addresses (the debugger\'s Profiler); it counts while running. |
+| **PROFILES / PROFRESET \[n\] / PROFDEL n** | Lists the samples (times, minimum, maximum) / resets them / deletes one. |
+| **TSTATES \[RESET\]** | Logs the debugger\'s T-state counter / resets it. |
+| **IOLOG** | Logs the last 4 port accesses. |
+| **SKIPNMI ON or OFF** | The debugger\'s \"Skip NMI\" (it also applies to INT, as there). |
+
+### Interactive mode
+
+With EIGHTYONE_TEST_DIR=folder the emulator **starts once and stays open**, watching the folder. A client (a script, another application\...) drops a file cmd.ID.txt with one or more orders of the same language (it writes it as cmd.ID.tmp and renames it so that it appears complete); the emulator runs them and writes resp.ID.txt with what the orders logged (bytes from PEEK, REGS, SHOT paths\...) and a last line: OK or ERROR n: reason. Batches are handled in name order. An error **does not close the emulator**: it aborts the batch (releases keys and buttons, forgets a pending step or RUNTO) and the next one can carry on (for example with CONTINUE). EXIT (answered with OK) closes it. folder/ready.txt appears when the first frame has run. If EIGHTYONE_TEST is also set, that script runs first as the batch init (resp.init.txt). Relative file names are relative to that folder.
+
+### Example
+
+\# boot, press ENTER, wait for the program to reach \$8000 and capture
+
+WAIT 100
+
+KEY ENTER 5
+
+BREAK EXE \$8000
+
+UNTIL BREAK 500
+
+REGS
+
+ASSERT PC \$8000
+
+SHOT screen
+
+SNAP state
+
+EXIT
+
+It is launched with (PowerShell): \$env:EIGHTYONE_TEST=\"script.txt\"; .\\EightyOne.exe; the exit code (\$LASTEXITCODE) says whether it passed.
+
+### Not implemented (design limits)
+
+Ranges in BREAK REG (the breakpoint keeps a single value); the Watch, Memory and Symbols windows and tracing; editing a breakpoint without deleting it; linking with AND when creating it (BPLINK has to be used); \< and \> in ASSERT. Not tested: PAGE=n and Linux.
 
 ## Differences from the real hardware
 
@@ -4363,6 +5118,12 @@ It can be used in four ways: with the QuickSilva button and the ZX81 keyboard, w
 While the program is stopped the STAT LED is magenta. A program in SLOW mode stops when it reaches its next video interrupt.
 
 ## The debugger screen
+
+![](media/image23.png){width="4.8in" height="3.4285706474190727in"}
+
+*The debugger screen, with the program stopped (emulator)=== REPLACE*
+
+The EightyOne emulator does not yet have the ring scroll of the 160-pixel modes, so there the background does not move properly: the game is meant for the real hardware. \|\|\| The game also works in the EightyOne emulator.
 
 When paused with the button, an 80-column screen appears on the ZX81 itself with the registers, the flags, the breakpoints, the disassembly around the PC (highlighted), the stack and a memory dump. It is driven with the ZX81 keyboard and each key acts when released. Addresses are typed in hex: with 4 digits they are taken at once, with fewer press ENTER, and any other key cancels.
 
@@ -4422,7 +5183,7 @@ With the USB-C port connected to a PC and a serial terminal open (see 15.4), eve
 
 ## From a web browser
 
-With the WiFi module (see 9.7), the page http://IP-address/debug, linked from the file server as Debugger, shows the debugger in panels: disassembly (click the margin to set or clear a breakpoint, double click a line to run to it), registers and flags (click to change a register), breakpoints and watchpoint, stack, memory dump (click a byte to change it) and a console with the same commands as the USB one. The MCU and the WiFi module firmware must be updated together. Below the panels, Screen capture (the Capture button) draws in the browser the image the ZX81 is showing: it stops the program for a moment (of the order of tenths of a second, depending on the mode), reads what it needs from the video memory and lets it carry on. It is a photo, not video: the link speed does not allow more. It draws native ZX81, Superfast text of 32, 70 and 80 columns, HiRes and Spectrum, with the Chroma81 colour, the fine scroll and the sprites in both formats and the extras (with their limit of 12 per line, though not the time limit of the extras, except in 70 and 80 columns, where sprites are not implemented). If the program is already stopped, the capture does not make it carry on. Modes it does not recognise, such as WRX with the font in I, are not drawn. The border is the Chroma81 one; in Spectrum mode it is not known and is drawn the same. The cap console command makes the capture without the web (only for testing). If the program uses an alternative D_FILE (POKE 2096-2098), the capture also brings the system one and the alternative D_FILE checkbox chooses which one is drawn with an older FPGA: in that case the interface cannot know whether the FPGA has the alternative one active (a POKE 2045,85 switches it off and going back to 170 does not switch it on), so if the image comes out mixed up, try the other option. The sprites checkbox shows or hides them; unchecked before capturing, they are not read and the capture is faster. The capture\'s information line says whether the video state (mode, alternative D_FILE and attributes, double buffer) comes from the FPGA, which reports it from the version of this package, or was deduced from the POKEs; if it comes from the FPGA the checkbox is disabled, since there is nothing to choose. Below the capture there is a ZX81 keyboard: click its keys (SHIFT stays down until the next key) or tick \"use my keyboard\" so that the keys of your computer go to the ZX81. Letters, digits, ENTER, the full stop and the space bar go straight through; symbols are sent with the SHIFT they need on the ZX81 (for example, the quote is SHIFT+P), Backspace is RUBOUT (SHIFT+0), the arrows are SHIFT+5 to SHIFT+8 and Escape is BREAK (SHIFT+SPACE). The keys reach the ZX81 as if they were really pressed, also for the debugger screen. If the page stops sending (it is closed, the connection is lost), the interface releases all the keys after 1.5 seconds. The FPGA, the MCU firmware and the WiFi module firmware must be updated together.
+With the WiFi module (see 9.7), the page http://IP-address/debug, linked from the file server as Debugger, shows the debugger in panels: disassembly (click the margin to set or clear a breakpoint, double click a line to run to it), registers and flags (click to change a register), breakpoints and watchpoint, stack, memory dump (click a byte to change it) and a console with the same commands as the USB one. The MCU and the WiFi module firmware must be updated together. Below the panels, Screen capture (the Capture button) draws in the browser the image the ZX81 is showing: it stops the program for a moment (of the order of tenths of a second, depending on the mode), reads what it needs from the video memory and lets it carry on. It is a photo, not video: the link speed does not allow more. It draws native ZX81, Superfast text of 32, 70 and 80 columns, HiRes and Spectrum, with the Chroma81 colour, the fine scroll and the sprites in both formats and the extras (with their limit of 12 per line, though not the time limit of the extras). If the program is already stopped, the capture does not make it carry on. Modes it does not recognise, such as WRX with the font in I, are not drawn. The border is the Chroma81 one; in Spectrum mode it is not known and is drawn the same. The cap console command makes the capture without the web (only for testing). If the program uses an alternative D_FILE (POKE 2096-2098), the capture also brings the system one and the alternative D_FILE checkbox chooses which one is drawn with an older FPGA: in that case the interface cannot know whether the FPGA has the alternative one active (a POKE 2045,85 switches it off and going back to 170 does not switch it on), so if the image comes out mixed up, try the other option. The sprites checkbox shows or hides them; unchecked before capturing, they are not read and the capture is faster. The capture\'s information line says whether the video state (mode, alternative D_FILE and attributes, double buffer) comes from the FPGA, which reports it from the version of this package, or was deduced from the POKEs; if it comes from the FPGA the checkbox is disabled, since there is nothing to choose. Below the capture there is a ZX81 keyboard: click its keys (SHIFT stays down until the next key) or tick \"use my keyboard\" so that the keys of your computer go to the ZX81. Letters, digits, ENTER, the full stop and the space bar go straight through; symbols are sent with the SHIFT they need on the ZX81 (for example, the quote is SHIFT+P), Backspace is RUBOUT (SHIFT+0), the arrows are SHIFT+5 to SHIFT+8 and Escape is BREAK (SHIFT+SPACE). The keys reach the ZX81 as if they were really pressed, also for the debugger screen. If the page stops sending (it is closed, the connection is lost), the interface releases all the keys after 1.5 seconds. The FPGA, the MCU firmware and the WiFi module firmware must be updated together.
 
 Open the page with the module\'s IP address (LOAD THEN PRINT \"\*IP\") rather than with the name sd81booster.local: on some computers the browser takes 10 to 30 seconds to resolve the name on every operation and the commands seem slow.
 
@@ -4575,5 +5336,140 @@ With the TELNET terminal (9.8), type these lines on two interfaces, or on just o
 > AT+MQTTRX
 >
 > AT+MQTT?
+
+# Appendix N --- Bluetooth for programmers: mouse, keyboard and gamepad
+
+The Bluetooth mouse, keyboard and gamepad (9.10) are read by the ESP32 (BLE client) and sent over the UART to the STM32. For the mouse, the STM32 integrates the movements into an absolute position (x from 0 to 255, y from 0 to 191, at 4 counts per pixel; the fractional remainder is carried over) and copies it to the FPGA. The Z80 only reads. The mouse has two routes; the keyboard and the gamepad, one (command 78).
+
+## The mouse: the debugger port, index 20
+
+This is the route for games: no waits, about 100 µs. It needs the FPGA with sim_int 0.21 or later.
+
+ld bc,\$3FEF
+
+ld a,\$24
+
+out (c),a ; selects the mouse, takes a snapshot
+
+in a,(c) ; x
+
+in a,(c) ; y
+
+\... ; 8 reads in all
+
+| **Byte** | **Contents** |
+|-------------|-----------------------------------------------------------|
+| **0** | x, 0 to 255 |
+| **1** | y, 0 to 191 |
+| **2** | Buttons: bit 0 left, bit 1 right, bit 2 middle |
+| **3** | Wheel: 8-bit counter that wraps around |
+| **4** | rawx: unclipped horizontal movement, 8-bit counter that wraps around |
+| **5** | rawy: the same, vertical |
+| **6** | seq: changes with every new mouse packet |
+| **7** | Status: bit 0 = mouse connected |
+
+For relative movement, subtract the previous reading (the wheel, rawx and rawy wrap around at 8 bits, so the 8-bit subtraction always works). The pointer advances at the end of each IN. A new OUT \$24 starts again and takes a new snapshot. The other indexes of the port (Appendix L) do not change. Example routine: EXAMPLES/MOUSE/mouseport.inc (mp_read).
+
+## The mouse: MCU command 77
+
+For doing once per program the centring, configuring and pairing, or for simple programs. The read uses a busy wait and takes about 0.3 ms.
+
+| **Op** | **Z80 to MCU / MCU to Z80** | **Function** |
+|--------|--------------------|---------------------------------------------|
+| **0** | 77, 0 / x, y, buttons, dx, dy, wheel, status (7 bytes) | Read. dx, dy and wheel: what has moved since the previous read, signed and saturated to -128..127; they are cleared on reading. Status: bit 0, something has arrived from the mouse since it started; bit 1, there is new data since the previous read |
+| **1** | 77, 1 / status | Centre the cursor |
+| **2** | 77, 2, max_x, max_y, div / status | Set range and sensitivity. 0 = do not change. Defaults 255, 191 and 4 counts per pixel |
+| **3** | 77, 3, order, argument / 0 accepted, 0x80 invalid order | Pairing order: 1 pair (argument = seconds, 0 = 60), 2 connect, 3 forget, 4 enable, 5 stop |
+| **4** | 77, 4 / status, seconds | Module status: bit 0 connected, bit 1 pairing, bit 2 enabled, bit 3 a mouse is stored, bit 7 the module has already answered (with bit 7 at 0 the rest is not valid); seconds left of the window |
+| **5** | 77, 5 / 16 ZX81 characters and a 0 byte | Status text (that of LOAD \*MOUSE) |
+| **other** | 77, op / 0x80 | Invalid op |
+
+The handshake is that of NET_READ and NET_WRITE (one clock toggle per byte). The STM32 cannot start frames with the ESP32: it leaves the order pending and the ESP32 picks it up in about 0.5 s, so the status (op 4) takes a moment to reflect it. The characters of op 5 are in ZX81 code (space = 0, digits 28 to 37, letters 38 to 63), ready to print. Code and examples in EXAMPLES/MOUSE (mouse.inc, mouseble.asm, mousetest.asm).
+
+|  |  |
+|:----:|------------------------------------------------------------------|
+| **ℹ** | *The orders and the status (ops 3 to 5) need the WiFi module with the firmware that carries the mouse; without it, op 4 returns bit 7 at 0 and op 5 answers NO WIFI MODULE.* |
+
+## The keyboard and the gamepad: MCU command 78
+
+It has the same handshake as 77. An older STM32 answers 0x80 to the ops it does not know.
+
+| **Op** | **Z80 to MCU / MCU to Z80** | **Function** |
+|--------|--------------------|--------------------------------------------|
+| **0** | 78, 0 / buttons lo, buttons hi, D-pad, lx, ly, rx, ry, lt, rt, status (10 bytes) | Read the gamepad. The sticks (lx to ry) are signed, from -127 to 127; the triggers (lt, rt), from 0 to 255. Status: bit 0 connected (a frame arrived less than 300 ms ago), bit 1 new data since the previous read |
+| **1** | 78, 1, n, n codes / status | Keys of the buttons, from bit 0 to n-1 (n from 1 to 16) |
+| **2** | 78, 2, 0 or 1 / status | Whether the gamepad presses keys (1, the default) or not (0). It is not stored: at power-up it always presses them |
+| **3** | 78, 3, device, order, argument / 0 accepted, 0x80 invalid | Pairing order. Device: 0 mouse, 1 keyboard, 2 gamepad. Order: 1 pair (argument = seconds, 0 = 60), 2 connect, 3 forget, 4 enable, 5 stop |
+| **4** | 78, 4, device / status, seconds | Status, with the same bits as op 4 of 77 |
+| **5** | 78, 5, device / 16 ZX81 characters and status | Status text: CONNECTED, PAIRING 45S, PASSKEY 123456, SEARCHING, DISABLED, NO MOUSE / NO KEYBOARD / NO GAMEPAD, NO WIFI MODULE. With an invalid device, NO WIFI MODULE and status 0x80 |
+| **6** | 78, 6, 0 or 1 / status | Keyboard mode: 0 text, 1 game. Status: bit 0 keyboard connected, bit 7 invalid parameter |
+| **7** | 78, 7, n, n codes / status | Gamepad keys (LOAD \*PAD \"string\"): UP, DOWN, LEFT, RIGHT, A, B, X, Y, LB, RB, LT, RT, SELECT, START, L3, R3, HOME; n from 0 to 17 (those beyond n do not change; 0 goes back to the defaults). Status: bit 7 = some code is invalid (that one is left with no key) |
+| **8** | 78, 8, 0 or 1 / status | Keyboard layout: 0 Spanish, 1 US |
+| **9** | 78, 9 / UP, DOWN, LEFT, RIGHT, FIRE, status | The five keys of the DB9 joystick (LOAD \*JOY), as ZX81 characters (0 = space) |
+| **10** | 78, 10 / n = 17, 17 codes, status | The 17 codes of op 7. n comes first because codes 128 and 255 carry bit 7. Status: bit 0 gamepad connected |
+| **other** | 78, op / 0x80 | Invalid op |
+
+**Key codes** (ops 1 and 7): they are the ZX81 characters of LOAD \*JOY. 0 = no key; 1 to 63 = the key of that character (letters, digits, \< = 19 = NEW LINE, \* = 23 = SHIFT); 128 = SPACE (128 to 191 mean the same as 0 to 63: bit 7 does not count); 118 is also NEW LINE; 255 = the same as LOAD \*JOY (the direction, or the fire key if it is a button). Any other code gives 0x80 and that button is left with no key. By default, the four directions, A and B are 255, START is NEW LINE and the rest 0: with nothing configured, the gamepad behaves like the DB9 joystick.
+
+As with the mouse, the STM32 does not start frames with the ESP32: the ESP32 picks up the pairing and mode orders in about 0.5 s. The file /SYS/JOYPAD.CFG (the joystick and gamepad keys) and the WiFi module\'s settings (keyboard mode and layout) are described in 9.6 and 9.10.
+
+# Appendix O --- Z80 segments CS, DS, ES and SS
+
+The memory mapper (15.3) sets the page of each 8 KB block. Segments, in the style of those of the 8086, add to that page an offset that depends on the type of Z80 access: one for code, one for data reads, one for writes and one for the stack. With them a program can, for example, have its code and its data at the same logical addresses but in different pages, or copy a block from one page to another with a single LDIR without changing the mapper. They need the FPGA with segments (sim_int 0.22 or later).
+
+## Programming model
+
+The segment is added to the page given by the mapper, modulo 64, and only in the blocks marked by SEGMASK; in the rest, and with all the registers at 0 (as after a reset), everything is exactly as always. Pages are 8 KB: a segment of 1 moves the block to the next page. A window of several blocks sees consecutive pages starting from the mapper\'s base plus the segment, so with DS the whole data window moves at once. With simple paging (5-bit pages) the sum wraps around at 32 instead of 64.
+
+| **Register** | **Value of B** | **What it is** |
+|--------------|-------------|---------------------------------------------|
+| **CS** | \$C0 | Code segment: opcodes and operands (6 bits) |
+| **DS** | \$C1 | Data read segment (6 bits) |
+| **ES** | \$C2 | Data write segment (6 bits) |
+| **SEGMASK** | \$C3 | One bit per 8 KB block (bit 0 is block 0): in which ones the segments act |
+| **SS** | \$C4 | Stack segment (6 bits). 0 = the stack with no segment |
+
+They are written with OUT (C),A, with C = \$EF and B = \$C0 plus the register number (that is, at ports \$C0EF to \$C4EF), and read with IN A,(C).
+
+**Enabling and disabling them.** It is register 12 of the debugger port \$3FEF: OUT \$44 selects the register and the next OUT gives it its value (bit 0: 1 enables, 0 disables). While it is 0 everything goes as always, whatever the other registers hold: a program can prepare them and enable them all at once. It is read with OUT \$25 and an IN (index 21, bit 0). After a reset it is disabled.
+
+ld bc,\$3FEF
+
+ld a,\$44
+
+out (c),a ; selects register 12
+
+ld a,1
+
+out (c),a ; 1 = segments enabled
+
+## What goes through each segment
+
+| **Z80 access** | **Segment** |
+|--------------------------------|----------------------------------------|
+| **Opcodes (M1) and instruction operands** | CS |
+| **Data read** | DS |
+| **Data write** | ES |
+| **Read-modify-write (INC and DEC (HL), the CB instructions with (HL) except BIT, DD CB and FD CB, RLD, RRD): the read and the write** | DS |
+| **The stack: PUSH, POP, CALL, RET, RST, EX (SP),HL, RETI, RETN and the response to an interrupt** | SS |
+| **Refresh and input/output** | None |
+
+A stack with SS other than 0 lets each process have its own in its own page, at the same logical addresses. Beware: local variables reached with (IX+d) or with an (HL) pointer are data and go through DS, so with SS different from DS they are read from another page.
+
+## Rules and limitations
+
+- In SLOW, the stack cannot be in a SEGMASK block: the FPGA has no /NMI pin and cannot reliably tell the response to an NMI. In FAST and Superfast there is no NMI and there is no restriction.
+
+- CS only acts where the ZX81 can execute code: below \$8000 and, with MC45 (11.3), in the upper area that MC45 lets execute. In the rest of the upper area there are only video reads, which see the mapper without offset.
+
+- DS and ES in blocks 2 and 3 (system variables, D-file and BASIC) or in block 0 (ROM) are the program\'s responsibility: the ROM reads and writes there.
+
+- Changing CS while executing in an offset block changes the code under the program\'s feet, just like rewriting the mapper.
+
+- Writing through ES to a visible block behaves the same as paging that block.
+
+- The debugger monitor (Appendix L) suspends the segments while it is active.
+
+Test program: EXAMPLES/SEGTEST (11 tests: the registers and the enable bit, DS, ES, LDIR, INC (HL), the DD CB instructions, CS with a CALL to another page and the stack with SS = 0 and SS = 3). It destroys the contents of pages 20 to 24.
 
 *User Manual SD81 Booster v1.0 --- Open hardware and open source software*

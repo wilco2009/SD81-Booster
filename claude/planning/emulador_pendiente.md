@@ -1,6 +1,8 @@
 # Lo que queda para el emulador (12 de octubre de 2026)
 
-> **7 de noviembre de 2026:** lo nuevo (sprites A y B, sprites extra y scroll de los modos 160) está en `sprites_scroll160_emulador.md`.
+> **7 de noviembre de 2026:** lo nuevo (sprites A y B, sprites extra y scroll de los modos 160) está en `sprites_scroll160_emulador.md`. **✅ Hecho en el emulador el mismo día** (commit `8429963`, release v1.8.0): ver la sección 7 de este documento.
+
+> **10 de noviembre de 2026:** ratón del PC como ratón BLE (comando 77 y puerto `$3FEF` índice 20) implementado en el emulador (MOUSE.cpp/h del firmware copiados sin tocar; el emulador solo alimenta `mouse_apply` desde los eventos del puntero normal del sistema sobre la imagen, divisor 1, estado BLE 0x8D). **Sin probar** con MOUSETEST, MOUSEBLE y `LOAD *MOUSE`. Falta que `raton_mcu_emulador.md` cuente los ops 3, 4 y 5.
 
 Resumen de todo lo que ha cambiado en el SD81 Booster desde `hw_debugger_emulator.md` (4 de octubre,
 FPGA 0.13) y que el emulador tiene que imitar. El detalle de cada punto está en la sección o el
@@ -31,7 +33,7 @@ Lo que sigue es la lista completa, para consulta.
 
 | # | Qué | Dónde está descrito | Cómo se comprueba |
 |---|---|---|---|
-| 1 | **Sprites por línea y 64 sprites.** Los sprites se leen por línea de la copia de la sombra (no de registros). Máximo **12 por línea**; si hay más, se pierden los de índice más bajo. Segunda tabla de 32 sprites en `$1800-$19FF` de la sombra (la primera, `$0C00-$0FFF`). `LOAD *SPRITE` hasta el 63. No hay sprites en los modos de 70 y 80 columnas | `sprites_por_linea_emulador.md`; `hw_debugger_emulator.md` 11.4 | prueba de sprites del arnés; `EXAMPLES/SPRDBUF` |
+| 1 | **Sprites por línea y 64 sprites.** Los sprites se leen por línea de la copia de la sombra (no de registros). Máximo **12 por línea**; si hay más, se pierden los de índice más bajo. Segunda tabla de 32 sprites en `$1800-$19FF` de la sombra (la primera, `$0C00-$0FFF`). `LOAD *SPRITE` hasta el 63. Sprites tambien en 70/80 columnas (cada pixel de sprite = 2 de texto, X 32-311; `sprites_scroll160_emulador.md` 1.8) | `sprites_por_linea_emulador.md`; `hw_debugger_emulator.md` 11.4 | prueba de sprites del arnés; `EXAMPLES/SPRDBUF` |
 | 2 | **Índices 9, 10 y 11 de `$3FEF`** (FPGA 0.14): estado del vídeo (bit 0 Superfast, 1 HiRes, 2 Spectrum, 3 ancho, 4 caracteres de 7 píxeles, 5 D_FILE alternativo activo, 6 atributos alternativos activos, 7 doble buffer), bloque de delante del doble buffer, y `C4h` como marca. Hay que dar lo que de verdad hay activo, no lo último que dejó un POKE | `hw_debugger_emulator.md` tabla de índices y 13.11 | `tb_dbg.v`, arnés (`vid_vs`) |
 | 3 | **Índice 12 de `$3FEF`** (FPGA 0.15): `A8h` \| 1 si el bloque 0 es RAM (`POKE 2056`, CP/M; el reset lo borra) | `hw_debugger_emulator.md` 13.12 | `tb_dbg.v` |
 | 3b | **Índices 13 y 14 de `$3FEF`** (FPGA 0.17, diagnóstico): 13 = los registros de configuración (bit 0 MC45, 1 `nMODE48K`, 2 `nQS_en`, 3 `FULL_PAGING`, 4 128C, 5 256C, 6 ROMLOCK, 7 monitor cargado); 14 = byte bajo del registro de la última orden (bits 3-0 orden, bit 4 valor). Antes daban 0 | `hw_debugger_emulator.md` tabla de índices | `tb_dbg.v` |
@@ -126,6 +128,33 @@ Lo que ha entrado desde la lista de arriba (12 de octubre). Cada punto tiene su 
 
 Qué no es del emulador de esto: los sprites en el 8 bpp y los modos mixtos de `modos_160_sprites_mixto.md` siguen siendo un estudio; lo que sí hay de sprites y texto con el 4 bpp es el punto 13.
 `FPGAVERSION.TXT` sigue en 1.5 y la subirá la próxima release; los ficheros de la FPGA de esta rama (`SD81.bit`, `sd81boster.mcs`) tampoco llevan la versión estampada.
+
+## 7. Hecho en el emulador fuera de la lista de arriba (7-11 de noviembre de 2026)
+
+Lo que se ha añadido al emulador además de los puntos 1-13. Todo está en `main` (release **v1.8.0**, 7/11/2026, commit `b8b9bf2`).
+
+| Qué | Detalle | Estado |
+|---|---|---|
+| **Negro con brillo en Chroma** (commit `3261426`) | El índice 8 de la paleta (negro brillante) queda por encima del negro igual que los demás colores brillantes lo están de los normales, así que en Chroma se ven distintos; en Spectrum siguen iguales | probado en el emulador |
+| **Comando 76 con JPG** | Además del BMP, el comando 76 abre un **JPG** como `.I16` (se distingue por los bytes mágicos `BM` / `FF D8`). Se copiaron tal cual `JPG.cpp/h`, `I16Common.cpp/h`, `BMP.cpp/h` y el `COMMANDS.cpp` nuevo; el detalle de los errores va a `/MAN/BMPERR.TXT`. Nota: el `imgview.bin` de la SD tiene que ser el que entiende JPG | probado en el emulador (el firmware, sin probar en la placa) |
+| **Sprites de formato A y B a la vez** (`sprites_scroll160_emulador.md` §1) | Vuelve el formato A (`POKE 2105-2120`, máscara en `2121-2128` para los dos). Página del formato B en el campo 29 (`POKE 2130`, 0 = A); bloque de las hojas `POKE 2129` (latch en el VSYNC); color transparente en el nibble alto de `POKE 2103` (el 0 deja de ser transparente). Sin color, el píxel es el bit 0 del índice (1 = negro) | hecho; probado por el usuario con `SPRDBUF` |
+| **Sprites extra** (`POKE 2131`, 0-127) | Sus entradas viven en la propia hoja (página `j` del bloque), mismos campos, sin bit de activo, Y = 0 no se ven; se recorren después del sprite normal 0 | hecho; probado por el usuario con `SPRXTRA` |
+| **Límite de tiempo del motor de sprites** (§1.6) | Pasos por línea: 6 por sprite A, 8 por B, 1 por mirar cada sprite (también los normales inactivos); tope **174** en la temporización de 32 columnas y **171** en la de 80 (modos 160) además del límite de 12 por línea. Una sola función (`SpriteLine`) sirve a los modos normales y a los dos modos 160 | hecho; probado por el usuario con `SPRXTRA`; falta compararlo con la placa |
+| **Scroll en anillo de los modos 160** (`POKE 2072-2075`, `mode160_emulador.md` §6) | `vofs`, `vring`, `hofs`, `hring` en 8 bpp y en 4 bpp (medio byte con `hofs` impar), con el texto del 4 bpp detrás del anillo; ROMLOCK los bloquea como a 2130/2131 | probado por el usuario con `SCRL160` |
+| **Snapshots** | `SPRITE` vuelve a llevar color, píxel y máscara; líneas nuevas `SPRITE_PAGE n página transparente` y `SPRITE_EXTRA m`. `DEBUGGER.cpp` y `DEBUG_PAGE.h` sincronizados con el firmware | hecho |
+| **Ratón del PC como ratón BLE** (10/11/2026) | Comando 77 y puerto `$3FEF` índice 20 (ver la nota del principio de este documento y `raton_mcu_emulador.md`) | sin probar con `MOUSETEST`, `MOUSEBLE` y `LOAD *MOUSE` |
+
+**Sigue pendiente (también para el firmware):**
+
+- Los snapshots **no guardan `POKE 2072-2075`** (el scroll de los modos 160): hay que decidir una línea (p. ej. `SCROLL160 vofs vring hofs hring`) y hacerla a la vez en el firmware y en el emulador.
+- La **ROM** nueva (`/SYS/SDBOOST.ROM`, con `*SPRPAGE` en 2130 y `*SPRCOL/*SPRPIX/*SPRMASK`) la copia el usuario a la SD; el emulador no la lleva en el repo.
+- Comparar el límite de tiempo con la placa (con `SPRXTRA` ya está probado en el emulador).
+- **Sprites en los modos de texto de 70 y 80 columnas** (`sprites_scroll160_emulador.md` §1.8, módulo `spr_geom80` de `sprite_engine.v`): **PENDIENTE en el emulador.** Hoy `DrawSprites` solo conoce la geometría de 32 columnas (origen 74, 256 píxeles); en 70/80 columnas el buffer es ancho (560) y los sprites saldrían mal colocados. Lo que hay que hacer:
+  - Cada píxel de sprite = **2 píxeles de texto**; X de sprite de **32 a 311** (columna 0 = 32), Y como en Superfast (0-191).
+  - X de sprite del píxel de texto `t`: `32 + (t >> 1)`, con `t = 0` el primer píxel que dibuja el texto: `SCR_START_X_80 + 20` con caracteres de 8 (70 columnas) o `+ 18` con los de 7 (80 columnas), más **1 ciclo** de retardo del camino del sprite (`off` = 21 / 19). Ese ciclo está puesto por analogía y se calibra en la placa con `EXAMPLES/SPR80`.
+  - Recorte: solo dentro de `t < ancho`, con `ancho = (70 - trim) * 8` en 70 columnas y `(80 - trim) * 7` en 80 (`trim` = `POKE 2095`, 0-15); `POKE 2094` (`shift`) mueve el origen en pasos de 8 ciclos (`SCR_START_X_80 = 202 + 8 * shift`) sin cambiar el ancho. Un píxel de sprite a medias (ancho impar en 80 columnas) se dibuja en un solo ciclo.
+  - Todo lo demás no cambia: tablas, formatos A y B, extra, 12 por línea y `LIMITE` de 171 pasos (`SpriteLine` ya acepta el límite como parámetro). El sprite tapa al texto siempre que el píxel sea visible.
+  - Prueba: `EXAMPLES/SPR80`. Referencia ya hecha: `x_sprite = (x_texto >> 1) + 32` en `DEBUG_PAGE.h` (que se sincroniza tal cual).
 
 ## Orden sugerido (hecho, salvo el último)
 

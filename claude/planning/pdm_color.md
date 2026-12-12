@@ -62,7 +62,19 @@ Por superposición, la tensión de un canal es `V = 0,455 · d + 0,261 · b` (d 
 - Los 16 colores de Chroma81 se reproducen exactamente con `d = 0 / 1` y `b = 0 / 1` (la fila 7 de la paleta de prueba): 0, 0,261, 0,455 y 0,717 V por canal. El negro brillante es un gris de 0,261 V.
 - Con PDM en los 4 pines, cualquier color con (canal más alto - canal más bajo) <= 0,455 V es alcanzable (elegir `b` y luego `d` por canal). Un primario puro brillante (1, 0, 0) **no**
   (el máximo es (1, 0,36, 0,36), como Chroma81). Lo calcula `EXAMPLES/MODE160/pal160.py` (`solve`).
-- Para llegar a todo el cubo bastaría quitar los 130 Ω (R19, R27, R28) y los 470 Ω (R33, R34, R35): `d` iría de 0 a 0,717 V (270 Ω contra 75 Ω).
+- **La red de hoy es la correcta; no se quita nada (decidido por el usuario el 2026-11-07).** La propuesta antigua de quitar los 130 Ω y los 470 Ω para
+  "llegar a todo el cubo" estaba mal: olvidaba que BRIGHT también suma en la ecuación (los 470 Ω son su fuente cuando está a 3,3 V). Canal y BRIGHT a 3,3 V dan
+  hoy 0,717 V, justo el nivel de la norma; sin los 130 Ω serían 1,004 V. El límite de saturación (0,455 V de diferencia entre canales) viene de la relación
+  270/470 y es el precio de reproducir los 16 colores de Chroma81 sin pasar de 0,7 V.
+- **Idea futura (2026-11-07, aparcada por el usuario): sacar BRIGHT de la ecuación y llevar el brillo solo con la paleta.** Quitando los 130 Ω (R19, R27,
+  R28) **y** los 470 Ω (R33, R34, R35), cada canal es 270 Ω contra los 75 Ω del televisor: `V = 0,717 · d`, todo el cubo al 100 % (rojo puro a 0,717 V),
+  Thevenin 59 Ω. El pin BRIGHT queda sin uso, así que la paleta de 16 tiene que estar siempre activa con el color (`pal16_use = color_enable`) y arrancar con
+  el Chroma81 en densidades: normal 0,455 V = 63,5 %, brillante 100 %, negro brillante 0,261 V = 36,4 %. Con 4 bits por canal (n/15) eso da 0,478 y 0,239 V;
+  con 5 bits (n/31, usando los 4 bits que deja libres BRIGHT; 48 ranuras por píxel bastan) 0,463 y 0,255 V. Sin BRIGHT, los grises pasan de las combinaciones
+  d+b a 16 (o 32) niveles por canal: por eso conviene subir a 5 bits. El monocromo (RGB = vídeo) subiría de 0,455 a 0,717 V.
+  Ojo: con la red de hoy esa FPGA daría los colores apagados (sin BRIGHT, máx. 0,455 V), así que tiene que ser seleccionable (ajuste persistente o revisión de
+  placa). Habría que recalcular pal160.py, el comando 76 y el emulador. Rizado del PDM: el usuario no lo ha visto en absoluto en su televisor.
+  (Variante peor, descartada: quitar solo los 130 Ω deja los 470 Ω tirando a masa y el canal solo llega a 0,638 V, el 91 %.)
 - El filtrado lo hacen hoy el cable y el televisor. La impedancia de Thevenin en el nodo es de unos 37 Ω; un condensador de 330-470 pF en paralelo con cada 130 Ω da una frecuencia de corte de
   10-13 MHz (tiempo de subida de unos 27 ns, 1/8 de píxel).
 

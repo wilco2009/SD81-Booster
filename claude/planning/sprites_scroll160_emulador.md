@@ -114,7 +114,7 @@ para cada sprite s en el orden (normales 63..0, luego extra 0..M-1):
 ```
 
 `LIMITE` vale **174** en la temporización de 32 columnas (HiRes, Spectrum, texto) y **171** en la de 80
-columnas (los modos 160x100 y 160x200; en los modos de texto de 70 y 80 columnas no hay sprites). En el RTL
+columnas (los modos 160x100 y 160x200; los de texto de 70 y 80 columnas tienen su propia geometria, ver 1.8). En el RTL
 el motor se para cuando `pixel_cnt` llega a `limit` (120 en 32 columnas, 195 en 80). Si se para a mitad de
 cargar un sprite, ese tampoco sale.
 
@@ -209,3 +209,25 @@ El detalle completo está en `claude/planning/mode160_emulador.md`, **§6**. Res
 
 El README de SPRXTRA trae, franja a franja, cuántos sprites deben verse con 0, 32, 48 y 64 extra. Es la
 mejor prueba del límite de tiempo del punto 1.6.
+
+### 1.8 Sprites en los modos de texto de 70 y 80 columnas (nuevo)
+
+Hasta ahora no habia sprites en 70/80 columnas (se calculaba la posicion como en 32 columnas pero con
+`pixel_cnt` a 13 MHz). Ahora si, con la geometria del modulo `spr_geom80` (al final de `sprite_engine.v`).
+El resto (tablas, formatos A y B, extra, limite de 12 por linea, `LIMITE` 171 pasos) no cambia.
+
+- **Tamano.** Cada pixel de sprite vale **dos** pixeles del texto, igual que en 32 columnas. El area visible son
+  560 pixeles de texto (70*8 = 80*7) = **280 pixeles de sprite**: la X de sprite va de **32 a 311** (columna 0 = 32).
+  La Y es la de Superfast, sin cambios (`line_cnt - SCR_START_Y + SPR_Y_FUDGE`, 192 lineas).
+- **X de sprite del pixel de texto `t`** (0 = el primero que dibuja el texto, ya con su retardo): `32 + (t >> 1)`.
+  El primer pixel de texto es el mismo que el de `isborder_sp`: `SCR_START_X_80 + 20` con caracteres de 8 pixeles
+  (70 columnas) o `+ 18` con los de 7 (80 columnas), mas **1 ciclo** de retardo del camino del sprite (como
+  `SPR_X_FUDGE_SFTEXT` frente a `isborder_sp` en 32 columnas). Ese ciclo se ha puesto por analogia: se calibra en la
+  placa con `EXAMPLES/SPR80`; si cambia, cambia aqui y en `spr_geom80` (`off` = 21 / 19).
+- **Recorte.** Solo se dibuja dentro de `t < ancho`, con `ancho = (70 - trim) * 8` ciclos en 70 columnas y
+  `(80 - trim) * 7` en 80, donde `trim` es `POKE 2095` (0-15). `POKE 2094` (desplazamiento, `shift`) mueve el origen en
+  pasos de 8 ciclos (`SCR_START_X_80 = 202 + 8 * shift`), sin cambiar el ancho. Los pixeles de sprite que quedan a
+  medias (ancho impar en 80 columnas) se dibujan en un solo ciclo. En vertical, como siempre: 0-191.
+- **Lo que dibuja el emulador.** Con los mismos caracteres anchos del texto, un pixel de sprite (X, Y) ocupa dos
+  columnas de la imagen de texto; el texto de abajo se tapa igual que en 32 columnas (el pixel del sprite gana
+  siempre que sea visible). El depurador (`DEBUG_PAGE.h`) ya lo dibuja asi: `x_sprite = (x_texto >> 1) + 32`.

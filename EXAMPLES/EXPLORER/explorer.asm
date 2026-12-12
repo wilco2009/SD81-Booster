@@ -185,12 +185,7 @@ start:
         call video_text_on        ; 70 columnas (y 256 caracteres: el modo
                                   ; CHR elegido se aplica al salir)
 
-        ; --- joystick: configuracion por defecto, enviada nada mas
-        ; arrancar (antes no se mandaba ninguna hasta tocarlo en el panel) ---
-        ld hl,cfg_joy_keys
-        ld b,5
-        ld a,21                   ; CMD_joy
-        call cmd_str_zx
+        call joy_read             ; teclas del joystick reales (las del firmware)
 
         call mouse_init           ; cursor del raton (sprite 63)
 
@@ -4298,6 +4293,33 @@ fst_loop2:
         pop bc
         djnz fst_loop2
         jp mcu_recv
+
+; joy_read: lee las teclas del joystick DB9 del firmware (comando 78
+; BTDEV, op 9 -- el mismo que usa LOAD *JOY de la ROM): 5 caracteres ZX81
+; en el orden arriba/abajo/izda/dcha/fuego (0 = ESPACIO) y un estado. Las
+; deja en cfg_joy_keys en ASCII, como las escribe el panel. Un STM32 sin
+; el op 9 contesta 0x80 (el bit 7, que las teclas nunca llevan) y el
+; toggle final: entonces no se toca cfg_joy_keys. Destruye AF,BC,DE,HL.
+joy_read:
+        ld a,78                   ; CMD_btdev
+        call mcu_send
+        ld a,9                    ; op 9: JOY LEER
+        call mcu_send
+        call mcu_recv             ; primera tecla
+        bit 7,a
+        ret nz                    ; STM32 viejo (mcu_recv ya espero el toggle final)
+        ld hl,cfg_joy_keys
+        ld b,5
+jrd_loop:
+        push hl
+        call zx_to_ascii          ; destruye HL
+        pop hl
+        ld (hl),a
+        inc hl
+        dec b
+        jp z,mcu_recv             ; estado y toggle final
+        call mcu_recv             ; siguiente tecla
+        jr jrd_loop
 
 ; rtc_fetch: HL=destino (22 bytes) -- CMD_rtc (50) en modo lectura
 ; (parametro de longitud 0): rellena HL con "yyyy-mm-dd hh:mm:ss.cc" ya

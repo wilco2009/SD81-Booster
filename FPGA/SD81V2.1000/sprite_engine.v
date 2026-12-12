@@ -354,3 +354,24 @@ module sprite_engine #(
 	assign color = {o_nib, o_nib};		// tinta y papel: el pixel ya esta resuelto a su color
 
 endmodule
+
+// spr_geom80 -- geometria de los sprites en los modos Superfast de 70 y 80 columnas (sf80_en, sin los modos de 160).
+// Cada pixel de sprite vale DOS pixeles del texto (el mismo tamano que en 32 columnas): el area visible son 560 ciclos de
+// pixel_cnt (13 MHz) = 280 pixeles de sprite, X = columna + 32 (32..311). La ventana sale de la misma que isborder_sp
+// (primer pixel en START+20 con 8 px por caracter, START+18 con 7) mas 1 ciclo de retardo del camino del sprite (igual que
+// SPR_X_FUDGE_SFTEXT frente a isborder_sp en 32 columnas); ese +1 es lo que se calibra en placa con EXAMPLES/SPR80.
+// El ancho sigue a POKE 2095 (recorte) por medio de end80; POKE 2094 (desplazamiento) ya va dentro de start80.
+module spr_geom80 (
+	input  wire [9:0] pixel_cnt,
+	input  wire [9:0] start80,		// SCR_START_X_80
+	input  wire [9:0] end80,		// SCR_END_X_80
+	input  wire       char7,		// 80 columnas (caracteres de 7 pixeles)
+	output wire [8:0] pos_x,		// posicion del barrido en coordenadas de sprite
+	output wire       in_disp		// dentro del area visible
+);
+	wire [9:0] off = char7 ? 10'd19 : 10'd21;
+	wire [9:0] xs  = pixel_cnt - start80 - off;
+	wire [9:0] w   = end80 - start80 + 10'd1 - (char7 ? 10'd7 : 10'd8);
+	assign in_disp = (xs < w);
+	assign pos_x   = xs[9:1] + 9'd32;
+endmodule

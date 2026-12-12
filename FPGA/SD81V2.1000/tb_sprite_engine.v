@@ -15,6 +15,9 @@
 //    con como mucho kb sprites por franja: kb es lo que garantiza el tiempo (2 + 64 + M + coste * kb pasos, con
 //    coste 8 en B o mezcla y 6 en A), o lo que diga +kb=N. Con worst=1, los kb que cortan la linea son los extra
 //    de numero mas alto (los ultimos que mira el motor) y los 64 normales estan activos.
+//  - geo80=1 (con mode80=1): la geometria de 70/80 columnas (spr_geom80, SD81.v) en vez de la de los modos de 160: cada pixel
+//    de sprite = 2 ciclos de pixel_cnt, ventana segun +shift=N (POKE 2094), +trim=N (POKE 2095) y +c7=1 (80 columnas). Se
+//    compara contra un oraculo calculado aparte (no contra spr_geom80) y contra la especificacion; usar con fmt=1 o dense=1.
 //  - worst=1: el caso peor de tiempo: todos los sprites activos y los K que
 //    cortan las lineas visibles son los de MENOR indice (los ultimos que mira
 //    el motor).
@@ -45,6 +48,7 @@ module tb_sprite_engine;
 	integer xtra   = 0;		// sprites extra (+extra=M)
 	integer kb     = 0;		// sprites por franja con extra
 	integer seed   = 4242;
+	integer geo80  = 0, shift = 0, trim = 0, c7 = 0;
 
 	reg sysclk = 0;
 	always #20 sysclk = ~sysclk;
@@ -72,13 +76,27 @@ module tb_sprite_engine;
 	// Superfast texto: SCR_START_X = 122 + 21, SCR_START_Y = 62 (sin fudge en Y)
 	// En 80 columnas (modos 160) la imagen empieza en pixel_cnt 246 y cada pixel de sprite dura 3 ciclos: con sprites al limite
 	// de tiempo hay que mirar donde mira el video, no antes (fuera de esto, sprite_slot se compara con las coordenadas de 32 columnas)
-	wire use160 = (mode80 != 0) && (dense != 0 || worst != 0 || fmt != 0 || xtra != 0);
+	wire use160 = (mode80 != 0) && (geo80 == 0) && (dense != 0 || worst != 0 || fmt != 0 || xtra != 0);
 	wire [9:0] x160 = (pixel_cnt >= 10'd248) ? (pixel_cnt - 10'd248) / 3 : 10'd1023;
 	wire [8:0] spr_screen_x = use160 ? x160[8:0] : pixel_cnt - 9'd143;
 	wire [8:0] spr_screen_y = line_cnt - 9'd62;
-	wire [8:0] pos_x = spr_screen_x + 9'd32;
+	wire g_on = (mode80 != 0) && (geo80 != 0);
+	wire [9:0] g_start = 10'd202 + {shift[3:0], 3'b0};
+	wire [9:0] g_end = (c7 != 0) ? g_start + (81 - trim) * 7 - 1 : g_start + (71 - trim) * 8 - 1;
+	wire [8:0] g_pos_x;
+	wire g_in;
+	spr_geom80 geo (.pixel_cnt(pixel_cnt), .start80(g_start), .end80(g_end), .char7(c7 != 0), .pos_x(g_pos_x), .in_disp(g_in));
+	// oraculo: primer pixel en START + 20 (18 con 7 px) + 1 de retardo, ancho (70 - trim) * 8 o (80 - trim) * 7 ciclos
+	integer o_xo, o_w;
+	always @(*) begin
+		o_xo = pixel_cnt - (202 + 8 * shift + ((c7 != 0) ? 18 : 20) + 1);
+		o_w  = (c7 != 0) ? (80 - trim) * 7 : (70 - trim) * 8;
+	end
+	wire o_in = (o_xo >= 0) && (o_xo < o_w);
+	wire [8:0] o_x = (o_xo >> 1) + 32;
+	wire [8:0] pos_x = g_on ? g_pos_x : spr_screen_x + 9'd32;
 	wire [8:0] pos_y = spr_screen_y + 9'd32;
-	wire in_display = (use160 ? (x160 < 10'd160) : (spr_screen_x < 9'd256)) && (spr_screen_y < 9'd192);
+	wire in_display = (g_on ? o_in : (use160 ? (x160 < 10'd160) : (spr_screen_x < 9'd256))) && (spr_screen_y < 9'd192);
 	wire row_ok = (spr_screen_y < 9'd192);
 
 	// ---- RAM de sombra (puerto B, lectura sincrona) ----
@@ -348,15 +366,25 @@ module tb_sprite_engine;
 	endtask
 
 	// ---- comparacion ----
-	integer errors = 0, compared = 0, hits = 0, frame = 0;
+	integer errors = 0, compared = 0, hits = 0, frame = 0, hit_first = 0, hit_last = 0;
+	// geometria de todos los ciclos de las lineas visibles: spr_geom80 contra el oraculo
+	always @(negedge pixel_clk)
+		if (g_on && !reset && frame > 0 && spr_screen_y < 9'd192) begin
+			if (g_in !== o_in || (o_in && g_pos_x !== o_x)) begin
+				errors = errors + 1;
+				if (errors < 10) $display("DIF(GEO) pixel_cnt=%0d  oraculo in=%b x=%0d | spr_geom80 in=%b x=%0d", pixel_cnt, o_in, o_x, g_in, g_pos_x);
+			end
+		end
 	reg [5:0] sp;
 	wire [3:0] ref_nib = ref_pix ? ref_col[7:4] : ref_col[3:0];
 	always @(negedge pixel_clk) begin
 		if (!reset && in_display && frame > 0) begin
 			compared = compared + 1;
 			if (dense || worst || fmt != 0 || xtra != 0) begin
-				sp = spec(pos_x, pos_y);
-				if (sp[5] !== e_hit || (sp[5] && ((mono != 0) ? (sp[4] !== e_pix) : ({sp[3:0], sp[3:0]} !== e_col)))) begin
+				sp = spec(g_on ? o_x : pos_x, pos_y);
+				if (g_on && sp[5] && o_xo == 0) hit_first = hit_first + 1;
+				if (g_on && sp[5] && o_xo == o_w - 1) hit_last = hit_last + 1;
+				if (sp[5] !== (e_hit & (~g_on | g_in)) || (sp[5] && ((mono != 0) ? (sp[4] !== e_pix) : ({sp[3:0], sp[3:0]} !== e_col)))) begin
 					errors = errors + 1;
 					if (errors < 10) $display("DIF(B) linea=%0d x=%0d  espec hit=%b pix=%b col=%h | motor hit=%b pix=%b col=%02x",
 						line_cnt, pos_x, sp[5], sp[4], sp[3:0], e_hit, e_pix, e_col);
@@ -375,6 +403,10 @@ module tb_sprite_engine;
 
 	initial begin
 		if ($value$plusargs("mode80=%d", mode80)) ;
+		if ($value$plusargs("geo80=%d", geo80)) ;
+		if ($value$plusargs("shift=%d", shift)) ;
+		if ($value$plusargs("trim=%d", trim)) ;
+		if ($value$plusargs("c7=%d", c7)) ;
 		if ($value$plusargs("dense=%d", dense)) ;
 		if ($value$plusargs("frames=%d", frames)) ;
 		if ($value$plusargs("seed=%d", seed)) ;
@@ -397,6 +429,7 @@ module tb_sprite_engine;
 			wait (line_cnt == 9'd5);
 		end
 		wait (line_cnt == 9'd260);
+		$display("GEO80 geo80=%0d shift=%0d trim=%0d c7=%0d: sprites en el primer ciclo %0d, en el ultimo %0d", geo80, shift, trim, c7, hit_first, hit_last);
 		$display("RESULTADO mode80=%0d lim80=%0d fmt=%0d mono=%0d dense=%0d worst=%0d extra=%0d kb=%0d: %0d cuadros, %0d pixeles comparados, %0d con sprite, %0d diferencias",
 			mode80, lim80, fmt, mono, dense, worst, xtra, kb, frame, compared, hits, errors);
 		if (errors == 0 && hits > 1000) $display("OK");

@@ -14,7 +14,9 @@ String version_check_get_installed() {
   return v;
 }
 
-bool version_check_fetch_latest(ReleaseInfo* out) {
+bool version_check_fetch_latest(ReleaseInfo* out, String* error) {
+  // La memoria ANTES de la peticion: la conexion TLS necesita un buen bloque libre y sin el falla con un "connection refused" que no dice nada
+  const String mem = " (free memory " + String(ESP.getFreeHeap()) + " B, largest block " + String(ESP.getMaxAllocHeap()) + " B)";
   WiFiClientSecure client;
   client.setInsecure(); // solo se lee informacion publica de la release, sin secretos que proteger
   HTTPClient http;
@@ -22,6 +24,7 @@ bool version_check_fetch_latest(ReleaseInfo* out) {
   Serial.print("Update check: GET "); Serial.println(GITHUB_API_URL);
   if (!http.begin(client, GITHUB_API_URL)) {
     Serial.println("Update check: http.begin() failed (URL/parse error?)");
+    if (error) *error = "Could not open the connection to GitHub" + mem;
     return false;
   }
   // La API de GitHub exige un User-Agent valido en toda peticion (403 si
@@ -33,6 +36,7 @@ bool version_check_fetch_latest(ReleaseInfo* out) {
   if (code != HTTP_CODE_OK) {
     Serial.print("Update check: GET failed, code="); Serial.print(code);
     Serial.print(" ("); Serial.print(HTTPClient::errorToString(code)); Serial.println(")");
+    if (error) *error = "GitHub request failed: code " + String(code) + (code < 0 ? " " + HTTPClient::errorToString(code) : String()) + mem;
     http.end();
     return false;
   }
@@ -50,6 +54,7 @@ bool version_check_fetch_latest(ReleaseInfo* out) {
   if (err) {
     Serial.print("Update check: JSON parse failed: "); Serial.print(err.c_str());
     Serial.print(" (body length="); Serial.print(body.length()); Serial.println(")");
+    if (error) *error = "Could not read GitHub's answer: " + String(err.c_str()) + mem;
     return false;
   }
 
@@ -73,6 +78,7 @@ bool version_check_fetch_latest(ReleaseInfo* out) {
     Serial.print("Update check: tag="); Serial.print(out->tag);
     Serial.print(" firmware_url="); Serial.print(out->firmware_zip_url.length() ? "ok" : "MISSING");
     Serial.print(" sdcontent_url="); Serial.println(out->sdcontent_zip_url.length() ? "ok" : "MISSING");
+    if (error) *error = "The latest release on GitHub is incomplete (Firmware or SD Content ZIP missing)";
   } else {
     Serial.print("Update check: latest release is "); Serial.println(out->tag);
   }

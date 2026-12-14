@@ -32,7 +32,14 @@
 
 // WiFi module (ESP32-C3) own firmware version, shown on the web UI and in
 // /MAN/IP.TXT. Bump this before building a new ESP32FW.BIN release.
-#define WIFI_FW_VERSION "1.6"
+#define WIFI_FW_VERSION "1.7"
+
+// Modo actualizacion: la conexion TLS con GitHub necesita mas memoria de la que queda con el Bluetooth arrancado, asi que "Check for updates"
+// reinicia el ESP32 sin el. La marca va en RAM del RTC: sobrevive a ESP.restart() pero no al apagado, y setup() la borra al leerla
+#define UPDATE_MODE_MAGIC 0x55504454UL
+RTC_NOINIT_ATTR uint32_t g_update_mode_request;
+bool g_update_mode = false;       // este arranque es el de actualizacion
+bool g_update_installed = false;  // ya se han subido los ficheros: solo queda apagar y encender
 
 WebServer server(80);
 
@@ -413,7 +420,12 @@ void handleDebugPoll() {
   String local;
   {
     String cl = c; cl.toLowerCase();
-    if (cl == "esp" || cl.startsWith("esp ")) { local = esp_console_cmd(c.substring(3)); c = ""; }
+    if (cl == "esp" || cl.startsWith("esp ")) {
+      String a = cl.substring(3); a.trim();
+      if (g_update_mode && a.startsWith("ble")) local = "esp ble: el Bluetooth esta parado mientras se actualiza el firmware\n";   // sin arrancar no se puede tocar
+      else local = esp_console_cmd(c.substring(3));
+      c = "";
+    }
   }
   uint8_t cmd_id = 0;
   if (c.length()) { if (++id == 0) id = 1; cmd_id = id; }
@@ -671,7 +683,16 @@ void handleUpdatePage() {
     html += "<p style=\"color:red\">" + html_escape(server.arg("err")) + "</p>";
   }
 
-  if (g_update_checked) {
+  if (g_update_mode && !g_update_installed) {
+    html += "<p><small>Bluetooth mouse, keyboard and gamepad are off while updating.</small></p>";
+    html += "<form id=\"exitForm\" method=\"POST\" action=\"/update/exit\"><input type=\"submit\" value=\"Leave update mode\"></form>";
+  } else if (!g_update_mode) {
+    html += "<p><small>Checking restarts the WiFi module without Bluetooth, to free memory.</small></p>";
+  }
+
+  if (g_update_installed) {
+    html += "<p style=\"color:green\">Files uploaded. Power-cycle the SD81 Booster now (unplug and plug it back in) to apply the update.</p>";
+  } else if (g_update_checked) {
     if (g_latest_release.tag == installed) {
       html += "<p style=\"color:green\">Already up to date.</p>";
       html += "<form method=\"POST\" action=\"/update/check\"><input type=\"submit\" value=\"Check again\"></form>";
@@ -796,6 +817,8 @@ void handleUpdatePage() {
               "  logEl.style.display = 'block';\n"
               "  const log = (m) => { logEl.textContent += m + \"\\n\"; logEl.scrollTop = logEl.scrollHeight; };\n"
               "  document.getElementById('installBtn').disabled = true;\n"
+              // Reiniciar con los ficheros a medio subir aplicaria el ESP32FW.BIN: fuera el boton de salir
+              "  const exitForm = document.getElementById('exitForm'); if (exitForm) exitForm.style.display = 'none';\n"
               "  try {\n"
               "    await processZip(FW_URL, log);\n"
               "    await processZip(SD_URL, log);\n"
@@ -822,10 +845,66 @@ void handleUpdatePage() {
   server.send(200, "text/html", html);
 }
 
+// Pagina de espera mientras el ESP32 se reinicia: sondea /update/mode hasta que contesta el arranque nuevo (el viejo aun dice lo contrario)
+// y entonces sigue: la comprobacion si se entraba en modo actualizacion, o /update si se salia
+static void send_restart_page(bool to_update_mode) {
+  String html = "<style>body{font-family:sans-serif;max-width:600px;margin:0 auto;padding:0 10px}h1{text-align:center;margin-top:0}</style>"
+                "<h1>Firmware update</h1>"
+                "<p id=\"msg\">Restarting the WiFi module, this takes a few seconds...</p>"
+                "<form id=\"go\" method=\"POST\" action=\"/update/check\"></form>"
+                "<script>\n"
+                "const UPDATE = ";
+  html += to_update_mode ? "true" : "false";
+  html += ";\n"
+          "let tries = 0;\n"
+          "async function poll(){\n"
+          "  try {\n"
+          "    const r = await fetch('/update/mode', {cache:'no-store', signal: AbortSignal.timeout(2000)});\n"
+          "    if (r.ok && (await r.text()) === (UPDATE ? '1' : '0')) {\n"
+          "      if (UPDATE) document.getElementById('go').submit(); else location.href = '/update';\n"
+          "      return;\n"
+          "    }\n"
+          "  } catch (e) {}\n"
+          "  if (++tries < 60) setTimeout(poll, 1000);\n"
+          "  else document.getElementById('msg').textContent = 'The WiFi module did not come back. Reload the page or power-cycle the SD81 Booster.';\n"
+          "}\n"
+          "setTimeout(poll, 3000);\n"
+          "</script>\n";
+  server.send(200, "text/html", html);
+}
+
+static void restart_esp32(bool update_mode) {
+  g_update_mode_request = update_mode ? UPDATE_MODE_MAGIC : 0;
+  sdlog_close();
+  delay(500);               // que la pagina de espera llegue entera al navegador
+  server.client().stop();
+  ESP.restart();
+}
+
+void handleUpdateMode() {
+  server.send(200, "text/plain", g_update_mode ? "1" : "0");
+}
+
+void handleUpdateExit() {
+  if (!g_update_mode || g_update_installed) {
+    server.sendHeader("Location", "/update");
+    server.send(303);
+    return;
+  }
+  send_restart_page(false);
+  restart_esp32(false);
+}
+
 void handleUpdateCheck() {
-  g_update_checked = version_check_fetch_latest(&g_latest_release);
+  if (!g_update_mode) {     // primero, reiniciar sin Bluetooth: la pagina de espera repite esta peticion
+    send_restart_page(true);
+    restart_esp32(true);
+    return;
+  }
+  String error;
+  g_update_checked = version_check_fetch_latest(&g_latest_release, &error);
   if (!g_update_checked) {
-    server.sendHeader("Location", "/update?err=" + url_encode("Could not reach the GitHub mirror - check the network and try again."));
+    server.sendHeader("Location", "/update?err=" + url_encode(error));
   } else {
     server.sendHeader("Location", "/update");
   }
@@ -859,6 +938,7 @@ void handleUpdateFinish() {
     }
   }
   sdlog_close(); // vuelca el log a la SD antes de que el usuario corte la alimentacion
+  g_update_installed = true;
   server.send(200, "text/plain", "ok");
 }
 
@@ -1174,6 +1254,10 @@ void setup() {
   delay(1500);
   Serial.println("STEP1: Serial up");
 
+  g_update_mode = esp_reset_reason() == ESP_RST_SW && g_update_mode_request == UPDATE_MODE_MAGIC;
+  g_update_mode_request = 0;   // de un solo uso: el siguiente arranque es normal
+  if (g_update_mode) Serial.println("Update mode: Bluetooth is not started until the next restart");
+
   wifi_client_init();
   Serial.println("STEP2: wifi_client_init done");
 
@@ -1189,7 +1273,8 @@ void setup() {
   logcfg_load();     // /SYS/LOG.CFG: SDLOG, DIAG y DIAG_DUMP_S (antes del primer volcado, para que SDLOG=0 se respete desde el principio)
   sdlog_try_flush(); // primer intento de volcado, para no perder los mensajes de arranque
 
-  check_and_apply_firmware_update();
+  // En modo actualizacion no: un ESP32FW.BIN pendiente solo se aplica en un encendido (ver handleUpdateFinish)
+  if (!g_update_mode) check_and_apply_firmware_update();
 
   // No hardcoded fallback credentials on purpose - baking a real network's
   // password into compiled firmware would leak it to anyone who flashes or
@@ -1260,9 +1345,11 @@ void setup() {
   server.on("/update", HTTP_GET, handleUpdatePage);
   server.on("/update/check", HTTP_POST, handleUpdateCheck);
   server.on("/update/finish", HTTP_POST, handleUpdateFinish);
+  server.on("/update/mode", HTTP_GET, handleUpdateMode);
+  server.on("/update/exit", HTTP_POST, handleUpdateExit);
   server.begin();
   Serial.println("Server ready.");
-  MOUSE_BLE_BEGIN();   // raton Bluetooth (MOUSE_BLE.h): lee la NVS y crea las tareas; no hace nada hasta "esp ble on"
+  if (!g_update_mode) { MOUSE_BLE_BEGIN(); }   // raton Bluetooth (MOUSE_BLE.h): lee la NVS y crea las tareas; no hace nada hasta "esp ble on"
   net_bridge_init();
 }
 

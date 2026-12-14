@@ -35,8 +35,9 @@ struct ReleaseInfo {
 
 // Consulta la API de GitHub (releases/latest del mirror) para la ultima
 // release publicada. Devuelve false si la peticion HTTPS falla, el JSON no
-// se puede parsear, o no se encuentran los dos assets esperados.
-bool version_check_fetch_latest(ReleaseInfo* out);
+// se puede parsear, o no se encuentran los dos assets esperados. En ese caso,
+// si `error` no es nullptr, deja en el la causa (para la pagina /update).
+bool version_check_fetch_latest(ReleaseInfo* out, String* error = nullptr);
 
 // Lee /SYS/VERSION.TXT de la SD (lo trae cada paquete de release, ver
 // memoria del proyecto). Cadena vacia si el fichero no existe - pasa con
